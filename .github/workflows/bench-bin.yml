@@ -88,13 +88,17 @@ jobs:
               # rustc errors (not warns) when profile data does not match, e.g. an
               # empty train profile from an instrumented binary that emitted nothing.
               # Keep it non-fatal: a partial profile still beats none.
-              EXTRA="$EXTRA -Cprofile-use=$PGO/merged.profdata -Cllvm-args=-pgo-warn-missing-function"
+              EXTRA="$EXTRA -Cprofile-use=$PGO/merged.profdata"
               phase1_ok=1
             fi
           fi
           if [ "$phase1_ok" = 1 ]; then
             echo "::notice title=pgo::training on $(ls "$PGO"/raw/*.profraw | wc -l) profiles"
           else
+            { sed -r 's/\x1b\[[0-9;]*[mK]//g' build.log | grep -Ei 'error|profdata|profile' | head -8 || true; } \
+              | tr '\n' ' ' | fold -s -w 850 | while read -r chunk; do
+                  echo "::warning title=pgo-err::${chunk}"
+                done || true
             echo "::warning title=pgo::PGO phase failed; building without a profile"
             { tail -c 2500 build.log || true; } | tr '\n' ' ' \
               | fold -s -w 850 | while read -r chunk; do

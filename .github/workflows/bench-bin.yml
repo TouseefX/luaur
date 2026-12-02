@@ -44,6 +44,11 @@ jobs:
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          # llvm-profdata has to come from the same LLVM as rustc: the distro copy
+          # is an older major and rejects the raw profiles this rustc emits
+          # ("raw profile format version = 11; expected version = 10").
+          components: llvm-tools-preview
 
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2

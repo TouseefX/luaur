@@ -7,7 +7,16 @@
 set -uo pipefail
 
 say() { echo "::notice title=pgo::$*"; }
-PROFDATA="$(command -v llvm-profdata || true)"
+# The profiler must match rustc's LLVM: a distro llvm-profdata is often an older
+# major and then rejects the raw profiles outright, e.g.
+#   raw profile format version = 11; expected version = 10
+# so prefer the toolchain's own copy (rustup component llvm-tools).
+SYSROOT="$(rustc --print sysroot)"
+BINDIR="$SYSROOT/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin"
+PROFDATA=""
+for cand in "$BINDIR/llvm-profdata" "$(command -v llvm-profdata || true)"; do
+  [ -n "$cand" ] && [ -x "$cand" ] && PROFDATA="$cand" && break
+done
 if [ -z "$PROFDATA" ]; then
   PROFDATA="$(ls /usr/bin/llvm-profdata* /usr/lib/llvm-*/bin/llvm-profdata 2>/dev/null | head -1 || true)"
 fi

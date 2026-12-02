@@ -54,9 +54,18 @@ jobs:
         env:
           EXTRA: ${{ matrix.flags }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           export RUSTFLAGS="$EXTRA"
-          cargo build --profile hyper --bin run_luau --locked
+          # Job logs are not readable from every environment that consumes this
+          # workflow's output, so surface compiler errors as workflow annotations,
+          # which are readable through the API.
+          if ! cargo build --profile hyper --bin run_luau --locked > build.log 2>&1; then
+            grep -E '^(error|warning: unused)' -A 6 build.log | head -60
+            echo "::error::build failed; see annotation text"
+            msgs=$(grep -E '^error' -A 4 build.log | head -40 | sed 's/%/%25/g' | tr '\n' ' ' | sed 's/%0A//g')
+            echo "::error title=rustc::$msgs"
+            exit 1
+          fi
           ls -la target/hyper/run_luau
 
       - name: Publish binary

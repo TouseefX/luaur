@@ -240,10 +240,11 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             //
             // So the ops that dominate real programs get their own dispatch site here,
             // ahead of the big match, exactly as LOP_FORNLOOP already did (that alone
-            // moved fornum from 0.94x to 1.01x). Each arm is a verbatim copy of the
-            // corresponding arm in the big match and is self-contained (every path ends
-            // in `continue 'dispatch` or falls through to the big match for its slow
-            // path), so a copy cannot diverge from the original.
+            // moved fornum from 0.94x to 1.01x). Each arm here implements only the
+            // numeric fast path and, on anything else, restores `op` and falls through to
+            // the big match, which still holds the complete faithful arm (vectors,
+            // userdata, metamethods). The fast path is a verbatim copy of the original's,
+            // so the two cannot disagree about it.
             //
             // Ops are tested by their numeric value on purpose. A match over enum
             // variants of *different variants* is dense enough that LLVM just builds
@@ -251,6 +252,16 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             // path and measured strictly worse than the shared block it replaced.
             // Comparisons against constants compile to a compare chain that then falls
             // through to the big match on the next llvm.expect after one or two tests.
+            // The numeric opcodes below are checked at compile time against the enum, so a
+            // hand-written value that drifts from the variant it means fails the build
+            // instead of silently executing a different instruction.
+            const _: () = {
+                assert!(LuauOpcode::LOP_FORNLOOP as u8 == 57);
+                assert!(LuauOpcode::LOP_MOVE as u8 == 6);
+                assert!(LuauOpcode::LOP_ADD as u8 == 33);
+                assert!(LuauOpcode::LOP_SUB as u8 == 34);
+                assert!(LuauOpcode::LOP_MUL as u8 == 35);
+            };
             if !SINGLE_STEP {
                 match op {
                     57 => {
@@ -268,27 +279,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         }
                         continue 'dispatch;
                     }
-                    41 => {
-                        // LOP_ADDK -- the other half of every counted loop
-                        let insn = *pc;
-                        pc = pc.add(1);
-                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
-                        let rb = VM_REG!(LUAU_INSN_B!(insn), L, base) as *mut TValue;
-                        let k = {
-                            let l = &(*cl).inner.l;
-                            l.k
-                        };
-                        let rc = unsafe { k.add(LUAU_INSN_C!(insn) as usize) };
-
-                        if ttisnumber!(rb as *const TValue) && ttisnumber!(rc as *const TValue) {
-                            setnvalue!(
-                                ra,
-                                nvalue!(rb as *const TValue) + nvalue!(rc as *const TValue)
-                            );
-                            continue 'dispatch;
-                        }
-                        op = 41;
-                    }
                     6 => {
                         // LOP_MOVE
                         let insn = *pc;
@@ -299,7 +289,7 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         setobj_2_s!(L, ra, rb as *const TValue);
                         continue 'dispatch;
                     }
-                    34 => {
+                    33 => {
                         // LOP_ADD
                         let insn = *pc;
                         pc = pc.add(1);
@@ -314,9 +304,9 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             );
                             continue 'dispatch;
                         }
-                        op = 34;
+                        op = 33;
                     }
-                    35 => {
+                    34 => {
                         // LOP_SUB
                         let insn = *pc;
                         pc = pc.add(1);
@@ -331,9 +321,9 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             );
                             continue 'dispatch;
                         }
-                        op = 35;
+                        op = 34;
                     }
-                    36 => {
+                    35 => {
                         // LOP_MUL
                         let insn = *pc;
                         pc = pc.add(1);
@@ -348,7 +338,7 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             );
                             continue 'dispatch;
                         }
-                        op = 36;
+                        op = 35;
                     }
                     _ => {}
                 }

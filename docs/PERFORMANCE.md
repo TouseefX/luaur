@@ -89,6 +89,20 @@ inflates every number and looks exactly like a codegen regression — check
 `ps aux --sort=-%cpu` before trusting a bad result. Run-to-run variance on the
 geomean is roughly ±0.02x, so treat differences smaller than that as noise.
 
+## Build target
+
+The C++ reference is compiled for the host CPU; rustc targets generic x86-64 by
+default. Matching them is worth a real amount and costs nothing:
+
+| build | geomean vs C++ |
+|---|---|
+| `target-cpu` default (generic) | 0.870x |
+| `-C target-cpu=znver3` | **0.896x** |
+
+So measure the tuned build, and treat any generic-baseline comparison as an
+understatement. The CI workflow publishes all three variants
+(`ci-dist-generic`, `ci-dist-znver3`, `ci-dist-native`).
+
 ## Status
 
 12-program geometric mean vs C++ Luau: **0.873x**, measured from a binary built by

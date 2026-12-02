@@ -232,3 +232,37 @@ different problems:
 Both are per-instruction/per-call codegen, not dispatch shape -- the port is at
 **parity (1.00x)** on a pure serial arithmetic chain, which is what a
 dispatch-bound engine would be worst at.
+
+## Second pass: `string.format` and fib
+
+**`string.format("%d", …)` allocated twice per call.** `format_int` built a
+`String` with `format!`, padded it, and `assemble` returned a fresh `Vec<u8>` —
+and the caller then copied that `Vec` into its own reusable 512-byte buffer and
+dropped it. The C++ original hands `snprintf` a stack buffer and allocates
+nothing. `%d`/`%i` without width/precision/sign flags and `%s` without
+width/precision now write straight into a stack buffer. `strings` went
+1.11x -> 1.32x.
+
+**`fib` is a genuine per-call deficit, and it is not the format call.** The two
+forms that differed before the fix now measure the same:
+
+    print(fib(35))                       0.885x
+    print(string.format("%d", fib(35)))  0.871x
+
+so the earlier 40 ms difference is gone, but fib itself is unchanged at ~0.88x
+over eight interleaved repetitions (C++ 637 ms, luaur 730 ms — a steady ~52 ns
+per call). Recursion depth is not the cost: a non-recursive leaf call in a loop
+measures **1.05x** (faster than C++), and fib(32) measures 0.90x. Whatever it
+is, it scales with *recursion*, not with call count.
+
+## Third pass: what was tried against the JUMPIFNOTLT arms
+
+The port carried 33 copies of a debug-only bounds check whose operands were
+recomputed in release builds (`cl->l.p->sizecode` on every jump). Removing them
+changed nothing measurable — LLVM had already eliminated the loads — so that
+was a wrong guess, though the code is clearer without it.
+
+A loop of *only* a comparison still measures 0.62x, so the compare-and-branch
+arms are genuinely slow, and `mandel` (0.66x) is built from them. Both remaining
+gaps (mandel's comparisons, fib's recursion) are per-instruction codegen in
+specific arms, not dispatch shape.

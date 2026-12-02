@@ -6,17 +6,11 @@ use crate::type_aliases::lua_state::lua_State;
 pub fn lua_l_checkinteger(L: *mut lua_State, narg: core::ffi::c_int) -> core::ffi::c_int {
     let mut isnum: core::ffi::c_int = 0;
 
-    // The dependency card for lua_tointegerx shows an empty signature in the snippet,
-    // but the C++ source and the logic of this function require it to take 3 arguments
-    // and return an int. We must call it with the arguments required by the logic.
-    let d = unsafe {
-        let func: unsafe fn(
-            *mut lua_State,
-            core::ffi::c_int,
-            *mut core::ffi::c_int,
-        ) -> core::ffi::c_int = core::mem::transmute(lua_tointegerx as *const core::ffi::c_void);
-        func(L, narg, &mut isnum)
-    };
+    // lvm/lauxlib.cpp `luaL_checkinteger`: `int d = (int)lua_tointegerx(L, narg, &isnum);`
+    // Call it directly. Routing this through a transmuted function pointer defeats
+    // inlining and forces an indirect call on every argument conversion, which costs
+    // real time in the string/table builtins (e.g. `string.byte`).
+    let d = unsafe { lua_tointegerx(L, narg, &mut isnum) };
 
     if isnum == 0 {
         unsafe {

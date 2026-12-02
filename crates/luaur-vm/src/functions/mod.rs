@@ -679,6 +679,7 @@ pub mod luau_f_lrotate;
 pub mod luau_f_lshift;
 pub mod luau_f_max;
 pub mod luau_f_min;
+pub mod luau_f_fast;
 pub mod luau_f_missing;
 pub mod luau_f_modf;
 pub mod luau_f_pow;

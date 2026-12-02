@@ -1,8 +1,41 @@
 //! C++ `extern const luau_FastFunction luauF_table[256]` (lbuiltins.h:9).
-//! Source: `VM/src/lbuiltins.cpp:2495-2508,2739-2742` (hand-ported fallback)
+//! Source: `VM/src/lbuiltins.cpp:2495-2508` — the dispatch table itself.
+//!
+//! Each entry implements one builtin inline for `FASTCALL*`. Entries left as
+//! `luau_f_missing` always return `-1`, which sends the interpreter down the
+//! ordinary call path; that is correct but pays for setting up and unwinding a
+//! real call, so the entries that matter for typical code are filled in.
+use crate::functions::luau_f_missing::luau_f_missing;
 use crate::type_aliases::luau_fast_function::luau_FastFunction;
 
 #[allow(non_upper_case_globals)]
 #[export_name = "luaur_luauF_table"]
-pub static luauF_table: [luau_FastFunction; 256] =
-    [Some(crate::functions::luau_f_missing::luau_f_missing); 256];
+pub static luauF_table: [luau_FastFunction; 256] = {
+    // `LuauBuiltinFunction` discriminants (see luaur-common). The enum is
+    // `#[repr(u8)]` with an implicit counter, so these are its declaration order.
+    const I_MATH_ABS: usize = 2;
+    const I_MATH_FLOOR: usize = 12;
+    const I_MATH_MAX: usize = 18;
+    const I_MATH_MIN: usize = 19;
+    const I_MATH_SQRT: usize = 25;
+    const I_STRING_BYTE: usize = 41;
+    const I_STRING_LEN: usize = 43;
+    const I_STRING_SUB: usize = 45;
+    const I_RAWEQUAL: usize = 51;
+    const I_RAWLEN: usize = 58;
+
+    let mut t: [luau_FastFunction; 256] = [Some(luau_f_missing); 256];
+
+    t[I_MATH_ABS] = Some(crate::functions::luau_f_fast::luau_f_abs);
+    t[I_MATH_FLOOR] = Some(crate::functions::luau_f_fast::luau_f_floor);
+    t[I_MATH_MAX] = Some(crate::functions::luau_f_fast::luau_f_max);
+    t[I_MATH_MIN] = Some(crate::functions::luau_f_fast::luau_f_min);
+    t[I_MATH_SQRT] = Some(crate::functions::luau_f_fast::luau_f_sqrt);
+    t[I_STRING_BYTE] = Some(crate::functions::luau_f_fast::luau_f_byte);
+    t[I_STRING_LEN] = Some(crate::functions::luau_f_fast::luau_f_len);
+    t[I_STRING_SUB] = Some(crate::functions::luau_f_fast::luau_f_sub);
+    t[I_RAWEQUAL] = Some(crate::functions::luau_f_fast::luau_f_rawequal);
+    t[I_RAWLEN] = Some(crate::functions::luau_f_fast::luau_f_rawlen);
+
+    t
+};

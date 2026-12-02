@@ -27,13 +27,11 @@ pub unsafe fn lua_v_dolen(L: *mut LuaState, ra: StkId, rb: *const TValue) {
             let h = hvalue!(rb);
             tm = fasttm(L, (*h).metatable, TMS::TM_LEN as i32);
             if tm.is_null() {
-                // lua_h_getn stub is currently pub fn lua_h_getn();
-                // We must cast it to the real signature to call it with the table pointer.
-                let lua_h_getn_ptr = lua_h_getn as *const core::ffi::c_void;
-                let lua_h_getn_real: unsafe fn(
-                    *mut crate::records::lua_table::LuaTable,
-                ) -> core::ffi::c_int = core::mem::transmute(lua_h_getn_ptr);
-                setnvalue!(ra, cast_num!(lua_h_getn_real(h)));
+                // lvm/lvmutils.cpp `luaV_objlen`: `setnvalue(ra, cast_num(luaH_getn(h)))`.
+                // Call it directly rather than through a transmuted function pointer:
+                // the indirection defeats inlining of the array-boundary probe, which
+                // is the whole point of this path.
+                setnvalue!(ra, cast_num!(lua_h_getn(h)));
                 return;
             }
         }

@@ -57,18 +57,20 @@ jobs:
           set -uo pipefail
           export RUSTFLAGS="$EXTRA"
           mark() { echo "::error title=stage::$1"; }
-          trap 'rc=$?; mark "exit $rc at: $BASH_COMMAND"' EXIT
+          trap 'rc=$?; [ "$rc" = 0 ] || mark "exit $rc at: $BASH_COMMAND"' EXIT
           # Job logs are not readable from every environment that consumes this
           # workflow's output, so surface compiler errors as workflow annotations,
           # which are readable through the API.
           if ! cargo build --profile hyper --bin run_luau --locked > build.log 2>&1; then
-            grep -E '^(error|warning: unused)' -A 6 build.log | head -60
+            # `|| true` on each: with pipefail a reader that closes the pipe early
+            # (head) makes the whole pipeline report failure, which is not an error.
+            { grep -E '^(error|warning: unused)' -A 6 build.log || true; } | head -60 || true
             # Newlines would end the annotation early, and a journal line is capped
             # at 1024 bytes, so flatten and split into several annotations.
-            grep -E '^error' -A 4 build.log | head -40 | tr '\n' ' ' \
+            { grep -E '^error' -A 4 build.log || true; } | head -40 | tr '\n' ' ' \
               | fold -s -w 850 | while read -r chunk; do
                   echo "::error title=rustc::${chunk}"
-                done
+                done || true
             exit 1
           fi
           ls -la target/hyper/run_luau

@@ -82,12 +82,21 @@ jobs:
           [ -n "$PROFDATA" ] || PROFDATA="$(ls /usr/bin/llvm-profdata* /usr/lib/llvm-*/bin/llvm-profdata 2>/dev/null | head -1 || true)"
           echo "::notice title=pgo-profdata::${PROFDATA:-NOT FOUND}"
           if [ -n "$PROFDATA" ] && [ "$(ls -1 "$PGO"/raw | wc -l)" != 0 ]; then
+            set +e
             "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw > "$PGO/merge.log" 2>&1
             rc=$?
-            echo "::notice title=pgo-merge-rc::rc=$rc size=$(stat -c%s "$PGO/merged.profdata" 2>/dev/null || echo none)"
+            set -e
+            sz=$(stat -c%s "$PGO/merged.profdata" 2>/dev/null)
+            echo "::notice title=pgo-merge-rc::rc=$rc size=${sz:-none}"
             out=$(sed -r 's/\x1b\[[0-9;]*[mK]//g' "$PGO/merge.log" 2>/dev/null | head -3 | tr '\n' ' ')
             echo "::notice title=pgo-merge-out::${out:-(empty)}"
+            if [ "$rc" != 0 ]; then
+              # llvm's own message is the only thing that will say why.
+              exit 0
+            fi
           fi
+          set -e
+          true
 
       - name: Build with profile
         env:

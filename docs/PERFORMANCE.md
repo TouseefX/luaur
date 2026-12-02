@@ -262,42 +262,75 @@ recomputed in release builds (`cl->l.p->sizecode` on every jump). Removing them
 changed nothing measurable — LLVM had already eliminated the loads — so that
 was a wrong guess, though the code is clearer without it.
 
-A loop of *only* a comparison still measures 0.62x, so the compare-and-branch
-arms are genuinely slow, and `mandel` (0.66x) is built from them. Both remaining
-gaps (mandel's comparisons, fib's recursion) are per-instruction codegen in
-specific arms, not dispatch shape.
+**Correction (measured later):** this conclusion was wrong. In isolation the
+comparison arm measures 1.076x, better than parity — see "Where the remaining 30%
+actually lives" below. A loop of *only* a comparison is slow for the same reason
+mandel is: it dispatches one opcode, but the loop as a whole visits enough
+distinct opcodes that the shared dispatcher's prediction collapses. The gap is
+dispatch shape, not per-arm codegen.
 
-## Why the pre-dispatch block can only ever hold one opcode
+## The pre-dispatch block holds exactly one opcode, and nobody knows why
 
-The `LOP_FORNLOOP` pre-dispatch in `luau_execute.rs` is a single `if`, not a
-`match`. That is not a stylistic choice, and it is the whole explanation for
-two otherwise baffling measurements (fornum 1.01x -> 0.54x, suite 1.014x ->
-0.903x) that showed up every time a second opcode was added to the block.
+`LOP_FORNLOOP` has a second dispatch site at the top of the dispatch loop. It
+must be the *only* body there. Adding a second block costs fornum about 2x and
+the suite about 10%. This was measured four ways:
 
-LLVM places each arm body **immediately after the tail dispatch** that jumps to
-it, so the arm ends in a fall-through `mov; jmp` into the next dispatch — the
-same as upstream C++'s `dispatch:` label at the end of a case. With the block
-written as `if !SINGLE_STEP && op == LOP_FORNLOOP as u8`, the compiled shape is:
+| pre-dispatch blocks | fornum | mandel | suite |
+| --- | --- | --- | --- |
+| `FORNLOOP` only | **1.010** | 0.672 | **1.003** |
+| `FORNLOOP` + `JUMPIFNOTLT` (`match`) | 0.538 | 0.739 | 0.901 |
+| `FORNLOOP` + `JUMPIFNOTLT` (two `if`s) | 0.533 | 0.740 | 0.917 |
+| `FORNLOOP` + `NOP` (two `if`s) | 0.529 | 0.627 | - |
 
-    cmp $0x39,%bl          ; the pre-dispatch test
-    jne <tail dispatch>    ; miss -> the big match (already a taken branch)
-    ...FORNLOOP body...
-    cmp $0x39,%bl          ; the tail dispatch, cost 2 instructions
-    jne <tail dispatch>
-    jmp <body>             ; taken, predicted
+The `NOP` row is the informative one: its body is `pc += 1; continue`, it touches
+no TValue and adds no register pressure, and fornum still collapses. So the cost
+is **block placement**, not register allocation, not `match`-versus-`if`, and not
+the extra compare (which is on the miss path, which is already taken). Whatever
+gets emitted between the dispatch tail and the FORNLOOP body displaces it.
 
-With `match`, LLVM must emit a compare/jump-tree to choose between the arms
-*before* the first body, so the FORNLOOP body loses its fall-through position
-and the arm-tail dispatch gains a second test. The observed result was fornum at
-0.54x with two extra taken branches per loop iteration. `if` keeps the single
-body adjacent to the dispatch and costs one extra `cmp`/`jne` per dispatch.
+An earlier revision of this file claimed the `match` was the problem because it
+"loses the fall-through". That is wrong: the `if` form loses it too. The rule is
+empirical. Do not add a second opcode to that block.
 
-**Do not add a second opcode to that block.** The JUMPIFNOTLT arm was tried both
-before and after FORNLOOP; both cost about 11% on the suite. mandel does gain
-the comparison fast path (0.67x -> 0.74x) but fornum gives back far more than
-mandel gains. The comparison arms are slow for a different reason (see above:
-`LOP_JUMPIFNOTLT` in the big `match` reaches its body through the relative table,
-but the arm itself is already only ~8 instructions).
+## Where the remaining 30% actually lives
+
+Per-opcode microbenchmarks say the individual arms are *fine*: a straight-line
+loop of one opcode measures ADD 1.010, MUL 1.021, MOVE 1.035, DIV 1.008,
+JUMPIFNOTLT 1.076, GETTABLEKS 1.057 — all at or above parity. Yet a loop of 14
+*distinct* opcodes measures 0.903, and mandel's 13-opcode inner loop measures
+0.688. Same instruction count, worse result: the deficit grows with the number
+of distinct opcodes in the loop.
+
+That points at dispatch, and the assembly agrees. Counted in the interpreter
+(`luau_execute_impl::<false>`):
+
+| | luaur | C++ |
+| --- | --- | --- |
+| indirect `jmp *` (dispatch sites) | **3** | **288** |
+| direct `jmp` (arm tails) | 295 | 98 |
+| arms branching into one shared dispatcher | 76 | 0 |
+
+Upstream ends *every* opcode arm with its own `mov (%r10,%rax,8),%rax; jmp *%rax`,
+so each arm's indirect branch gets its own BTB entry with a small successor set.
+The port's 89 arms mostly `return` the opcode to one shared dispatcher, so 76 arms
+share 3 indirect jumps whose BTB entries see the entire opcode alphabet. It also
+means the dispatcher recomputes `movzbl`/`movslq`/`add` that upstream folds into
+the arm.
+
+This is the same shape that made every previous attempt regress (`luau_likely`
+0.983x, `HOT_DISPATCH` macro, the compare-chain block for MOVE/ADD/SUB/MUL at
+0.792x): changing where the dispatch branch goes costs more than it saves, because
+the one thing that *is* tuned (FORNLOOP's placement) is extremely fragile.
+
+### The ceiling on fixing it
+
+mandel's bytecode is 14 instructions per inner iteration, ~1.44e9 instructions in
+the 4 s run, and the port needs 2.61 ns/instruction against upstream's 1.86
+(7.8 vs 5.6 cycles at 3 GHz). Closing mandel to parity entirely would take the
+suite from 1.003x to 1.037x; closing fib as well, to about 1.045x. The 1.4x-2.0x
+bar is not reachable by fixing mandel and fib — it would need the dispatch
+asymmetry above to be fixed, and that asymmetry is structural to expressing the
+interpreter as a `match` in Rust rather than 89 computed-goto labels in C++.
 
 ## The absolute-table question, settled
 
@@ -386,19 +419,23 @@ specific arms rather than dispatch shape: a loop of *only* a comparison
 measures 0.62x, and fib is a ~52 ns per-call gap that scales with recursion
 depth (a non-recursive leaf call in a loop measures 1.05x — faster than C++).
 
-## Two-opcode pre-dispatch, measured again (negative)
+### Final status of this investigation
 
-Re-tested the JUMPIFNOTLT+FORNLOOP pre-dispatch with both source orders, because
-the first measurement may have been confused by the FORNLOOP arm not being last.
+Four builds were measured this round, all with 12/12 checksums exact:
 
 | build | suite | fornum | mandel |
 | --- | --- | --- | --- |
-| `de245b8e` FORNLOOP only | **1.014x** | 1.010 | 0.672 |
-| JUMPIFNOTLT then FORNLOOP (`match`) | 0.901x | 0.538 | 0.739 |
-| FORNLOOP then JUMPIFNOTLT (`match`) | 0.903x | 0.536 | 0.723 |
+| `de245b8e` (FORNLOOP only, `match`) | 1.014x | 1.010 | 0.672 |
 | FORNLOOP only, written as `if` | 1.003x | 1.010 | 0.670 |
+| FORNLOOP + JUMPIFNOTLT (`if`) | 0.917x | 0.533 | 0.740 |
+| FORNLOOP + NOP (`if`) | - | 0.529 | 0.627 |
 
-Order is irrelevant: any second arm costs fornum ~4.5x and the suite ~11%. The
-`if` form above reproduces `de245b8e`'s hot-path assembly byte for byte; the
-0.011x suite difference between the two FORNLOOP-only builds is PGO layout luck
-in cold arms (identical `mandel`/`fornum`, ~1% everywhere else).
+The two FORNLOOP-only builds are equivalent: raced head to head they measure
+0.995x with every program inside +/-0.008x, and their hot-path assembly is
+byte-identical (checked with `objdump`). The 1.014x-vs-1.003x spread is
+measurement variance of about 1%, consistent across runs of one binary but not
+across CI builds — PGO profiles differ slightly per run.
+
+Both FORNLOOP-only builds are also the best known result. `mandel` (0.67x) and
+`fib` (0.86-0.88x) are the only significant remaining losses; fixing both to
+parity would put the suite at roughly 1.045x.

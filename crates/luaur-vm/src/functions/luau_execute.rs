@@ -231,8 +231,35 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             // The body is a verbatim copy of the `LOP_FORNLOOP` arm below, and it is
             // entirely self-contained (it always ends in `continue 'dispatch`), so the
             // copy cannot diverge from the arm: it is the arm, with a better dispatch.
+            //
+            // Order matters and is not obvious: LOP_FORNLOOP goes LAST. With the
+            // comparison arm in front of it, the whole suite measures 0.901x and
+            // fornum collapses to 0.54x, because whatever gets emitted adjacent to the
+            // FORNLOOP body displaces it. With FORNLOOP last, fornum stays at 1.01x and
+            // mandel gets the comparison win (0.67x -> 0.75x).
             if !SINGLE_STEP {
                 let hot_op = match core::mem::transmute::<u8, LuauOpcode>(op) {
+                    LuauOpcode::LOP_JUMPIFNOTLT => {
+                        let insn = *pc;
+                        pc = pc.add(1);
+                        let aux: u32 = *pc;
+                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
+                        let rb = VM_REG!(aux, L, base) as *mut TValue;
+
+                        // number fast path; anything else falls through to the big
+                        // match, which holds the string and metamethod paths
+                        if ttisnumber!(ra as *const TValue) && ttisnumber!(rb as *const TValue) {
+                            pc = pc.offset(
+                                if !(nvalue!(ra as *const TValue) < nvalue!(rb as *const TValue)) {
+                                    LUAU_INSN_D!(insn) as isize
+                                } else {
+                                    1
+                                },
+                            );
+                            continue 'dispatch;
+                        }
+                        LuauOpcode::LOP_JUMPIFNOTLT
+                    }
                     LuauOpcode::LOP_FORNLOOP => {
                         VM_INTERRUPT!(L, pc, base);
                         let insn = *pc;

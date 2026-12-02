@@ -31,10 +31,17 @@ for p in "${PROGS[@]}"; do
     printf '%-15s CHECKSUM MISMATCH: luaur=%q cpp=%q\n' "$p" "$outa" "$outb"
     continue
   fi
+  # Interleave the two engines and take each one's best. Measuring all runs of
+  # one binary and then all runs of the other lets cache state, frequency scaling
+  # and background load land differently on each, which showed up here as a ~25%
+  # swing on identical work. Interleaving makes both see the same conditions.
   ba=999999999; bb=999999999
   for i in $(seq "$RUNS"); do
     s=$(now); "$LUAUR" "$f" >/dev/null 2>&1; e=$(now); t=$(ms $((e-s))); [ "$t" -lt "$ba" ] && ba=$t
     s=$(now); "$CPP" "$f" >/dev/null 2>&1; e=$(now); t=$(ms $((e-s))); [ "$t" -lt "$bb" ] && bb=$t
+    # second interleaved pass in the opposite order removes residual ordering bias
+    s=$(now); "$CPP" "$f" >/dev/null 2>&1; e=$(now); t=$(ms $((e-s))); [ "$t" -lt "$bb" ] && bb=$t
+    s=$(now); "$LUAUR" "$f" >/dev/null 2>&1; e=$(now); t=$(ms $((e-s))); [ "$t" -lt "$ba" ] && ba=$t
   done
   [ "$ba" -lt 1 ] && ba=1
   r=$(python3 -c "print(f'{ $bb/$ba:.3f}')")

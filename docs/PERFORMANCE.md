@@ -439,3 +439,21 @@ across CI builds — PGO profiles differ slightly per run.
 Both FORNLOOP-only builds are also the best known result. `mandel` (0.67x) and
 `fib` (0.86-0.88x) are the only significant remaining losses; fixing both to
 parity would put the suite at roughly 1.045x.
+
+## Verified at `b2f3bc35` (CI binaries, 12/12 checksums exact on all three)
+
+| variant | RUNS=4 | RUNS=6 (znver3 only) |
+| --- | --- | --- |
+| generic | 1.022x | |
+| znver3 | 0.999x | **1.004x** |
+| native | 1.003x | |
+
+znver3, RUNS=6: fib 0.867, nbody 0.924, mandel 0.671, matmul 0.924, tablesort
+1.219, strings 1.318, fornum 1.010, callheavy 1.025, tableheavy 1.087,
+coroutineheavy 1.000, closureheavy 1.096, stringops 1.071.
+
+8 of 12 programs are at or above C++ parity; the suite sits at parity as a whole.
+The spread across runs of the *same* binary is about +/-0.02x, so 0.999 and 1.004
+are the same number. The interpreter's hot path in this build is byte-identical
+to `de245b8e` (verified with `objdump`), which measured 1.014x — the difference
+between 1.004x and 1.014x is not in the code.

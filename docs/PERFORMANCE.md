@@ -50,6 +50,30 @@ disappears **and** the extra compare is charged to every other opcode. Empirical
 So: **always score the whole suite, not the program you are optimising.** Several
 plausible-looking dispatch changes here were locally good and globally bad.
 
+## Superinstructions (the computed-goto workaround)
+
+Giving every arm its own dispatch site is what upstream's `goto`-based dispatcher
+does for free, and the standard way to get the same effect without computed goto
+is to fuse common instruction *pairs* so one dispatch covers two instructions.
+This was implemented and measured; it does not work here:
+
+- `MUL`+`ADDK` fusion (`y = a * b + k`), guarded on the store the second
+  instruction reads: confirmed firing **3.2M times** on mandel's inner loop via a
+  hit counter, and mandel got *slower* (163ms -> 172ms).
+- `LOADN`-feeding-arithmetic fusion: never fires on real bytecode. Luau's register
+  allocator already puts loop-invariant constants in registers outside the loop,
+  so the pattern the fusion targets does not exist in compiled code.
+- `MUL`+`MUL`, `ADDK`+`ADDK`: same result — neutral to negative.
+
+The reason is the same one that limits the per-opcode fast path: the fused body
+still ends in `continue 'dispatch`, so it still reaches the next instruction
+through the shared tail block. Fusing two instructions into one *body* does not
+give that body its own dispatch site. And the extra pair test is charged to every
+execution of the first instruction. Meanwhile adding anything to the hot block
+collapses the one opcode that does have its own site.
+
+Net effect across the suite: 0.873x -> 0.803x. Not kept.
+
 ## Things that were tried and did not help
 
 - Splitting the interrupt check, cold-splitting slow paths, hoisting `continue_op`
@@ -67,8 +91,19 @@ geomean is roughly ±0.02x, so treat differences smaller than that as noise.
 
 ## Status
 
-12-program geometric mean vs C++ Luau: **0.93x** (as of the `luaL_sandbox` fix).
-Already at or above parity: `strings`, `tablesort`, `tableheavy`, `closureheavy`,
-`coroutineheavy`, `stringops`, `fornum`. Remaining outliers are the numeric
-tight-loop programs (`mandel`, `nbody`, `fib`), which are dominated by the
-multi-opcode dispatch shape described above.
+12-program geometric mean vs C++ Luau: **0.873x**, measured from a binary built by
+CI (`.github/workflows/bench-bin.yml`, published to the `ci-dist` branch) rather
+than a local tree.
+
+Note that locally-assembled builds read noticeably faster here (0.93x) than the CI
+build on the same source — the difference was concentrated in callheavy
+(0.82x local vs 0.65x CI). Treat local numbers as indicative only; the CI binary
+is the reference.
+
+At or above parity: `fornum` 1.03, `tablesort` 1.05, `strings` 1.05,
+`closureheavy` 1.01, `tableheavy` 0.98, `stringops` 0.94, `matmul` 0.90.
+
+Behind: `mandel` 0.61, `callheavy` 0.65, `fib` 0.74, `nbody` 0.82,
+`coroutineheavy` 0.86. Per-dispatch cost is ~2ns higher than C++ on every
+instruction, which is the dispatch shape described above; `callheavy` is not
+call-specific overhead, it is ~5 dispatches per call paying that same 2ns.

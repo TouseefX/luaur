@@ -78,8 +78,22 @@ jobs:
               LLVM_PROFILE_FILE="$PGO/raw/%p-%m.profraw" \
                 target/hyper/run_luau "$prog" > /dev/null 2>&1 || true
             done
-            PROFDATA="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin/llvm-profdata"
-            [ -x "$PROFDATA" ] || PROFDATA=llvm-profdata
+            # llvm-profdata is not always shipped in rustlib; try the toolchain
+            # locations, then PATH, and say which one was used.
+            PROFDATA=""
+            for cand in \
+              "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin/llvm-profdata" \
+              "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin/llvm-profdata.exe"; do
+              [ -x "$cand" ] && PROFDATA="$cand" && break
+            done
+            if [ -z "$PROFDATA" ]; then
+              PROFDATA="$(command -v llvm-profdata || true)"
+            fi
+            if [ -z "$PROFDATA" ]; then
+              # Rust's LLVM usually carries a version suffix on distro packages.
+              PROFDATA="$(ls /usr/bin/llvm-profdata* /usr/lib/llvm-*/bin/llvm-profdata 2>/dev/null | head -1 || true)"
+            fi
+            echo "::notice title=pgo-profdata::${PROFDATA:-NOT FOUND}"
             echo "::notice title=pgo-step::3 merge ($(ls "$PGO"/raw/*.profraw 2>/dev/null | wc -l) files) using $PROFDATA"
             "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \
               > "$PGO/merge.log" 2>&1

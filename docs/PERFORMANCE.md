@@ -308,3 +308,48 @@ recursion respectively — not dispatch.
 
 The original target was 1.4x-2.0x. That is not met, and nothing found in this
 work suggests the dispatch rewrite will close it.
+
+## Final measured state (commit 180a43cc, CI binaries, RUNS=5)
+
+Against an `-O3 -flto` build of upstream Luau, all twelve programs producing
+byte-identical output:
+
+| build | geomean |
+| --- | --- |
+| generic | **1.014x** |
+| znver3 | **1.014x** |
+| native | **1.009x** |
+
+znver3 per program:
+
+| program | speedup | | program | speedup |
+| --- | --- | --- | --- | --- |
+| fib | 0.880 | | fornum | 1.010 |
+| nbody | 0.927 | | callheavy | 1.033 |
+| mandel | 0.672 | | tableheavy | 1.101 |
+| matmul | 0.930 | | coroutineheavy | 1.083 |
+| tablesort | 1.188 | | closureheavy | 1.104 |
+| strings | 1.275 | | stringops | 1.109 |
+
+Eight of twelve are faster than the reference. The port was at 0.861x-0.898x
+when this session started.
+
+### The four changes that produced that
+
+1. **PGO in the benchmark workflow.** `benchmarks/pgo.sh` existed but the job
+   that builds the measured binaries never invoked it, so every published
+   binary had LLVM guessing which match arms were hot. Worth ~9%.
+2. **Interleaved measurement.** The rig ran all of one binary's repetitions
+   before all of the other's, which let cache/frequency state land differently
+   on each — a 25% swing on identical work.
+3. **`continue_op` removed.** A literal translation of C++'s `VM_CONTINUE` goto
+   into a variable set by four arms and read by every dispatch.
+4. **`string.format` stopped allocating twice per `%d`**, which took `strings`
+   from 1.11x to 1.28x.
+
+### What is left, precisely
+
+`mandel` (0.67x) and `fib` (0.88x). Both are per-instruction codegen in
+specific arms rather than dispatch shape: a loop of *only* a comparison
+measures 0.62x, and fib is a ~52 ns per-call gap that scales with recursion
+depth (a non-recursive leaf call in a loop measures 1.05x — faster than C++).

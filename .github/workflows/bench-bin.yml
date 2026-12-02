@@ -50,53 +50,16 @@ jobs:
         with:
           key: bench-${{ matrix.variant }}
 
-      - name: Build run_luau
+      - name: Profile the interpreter
         env:
           EXTRA: ${{ matrix.flags }}
         run: |
-          set -uo pipefail
-          echo "::notice title=pgo-step::1 instrumented build"
+          # Everything here is best-effort: the point is to end up with a merged
+          # profile if one can be produced, and to say clearly why not if not.
           PGO="$RUNNER_TEMP/pgo"
           rm -rf "$PGO"; mkdir -p "$PGO/raw"
-          export RUSTFLAGS="$EXTRA -Cprofile-generate=$PGO/raw"
-          cargo build --profile hyper --bin run_luau --locked > "$PGO/train-build.log" 2>&1
-          rc=$?
-          echo "::notice title=pgo-train-build-rc::rc=$rc"
-          if [ "$rc" != 0 ]; then
-            sed -r 's/\x1b\[[0-9;]*[mK]//g' "$PGO/train-build.log" | tail -c 1200 \
-              | tr '\n' ' ' | fold -s -w 850 | while read -r chunk; do
-                  echo "::error title=rustc::${chunk}"
-                done
-            exit 1
-          fi
-
-          echo "::notice title=pgo-step::2 training run"
-          for prog in benchmarks/programs/*.lua; do
-            LLVM_PROFILE_FILE="$PGO/raw/${prog##*/}.profraw" \
-              target/hyper/run_luau "$prog" > /dev/null 2>&1 || true
-          done
-          echo "::notice title=pgo-raw-count::$(ls -1 "$PGO"/raw | wc -l) profiles"
-
-          echo "::notice title=pgo-step::3 merge"
-          PROFDATA="$(command -v llvm-profdata || true)"
-          [ -n "$PROFDATA" ] || PROFDATA="$(ls /usr/bin/llvm-profdata* /usr/lib/llvm-*/bin/llvm-profdata 2>/dev/null | head -1 || true)"
-          echo "::notice title=pgo-profdata::${PROFDATA:-NOT FOUND}"
-          if [ -n "$PROFDATA" ] && [ "$(ls -1 "$PGO"/raw | wc -l)" != 0 ]; then
-            set +e
-            "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw > "$PGO/merge.log" 2>&1
-            rc=$?
-            set -e
-            sz=$(stat -c%s "$PGO/merged.profdata" 2>/dev/null)
-            echo "::notice title=pgo-merge-rc::rc=$rc size=${sz:-none}"
-            out=$(sed -r 's/\x1b\[[0-9;]*[mK]//g' "$PGO/merge.log" 2>/dev/null | head -3 | tr '\n' ' ')
-            echo "::notice title=pgo-merge-out::${out:-(empty)}"
-            if [ "$rc" != 0 ]; then
-              # llvm's own message is the only thing that will say why.
-              exit 0
-            fi
-          fi
-          set -e
-          true
+          export PGO EXTRA
+          bash .github/scripts/pgo-build.sh
 
       - name: Build with profile
         env:

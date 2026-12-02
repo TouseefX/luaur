@@ -95,9 +95,10 @@ jobs:
             fi
             echo "::notice title=pgo-profdata::${PROFDATA:-NOT FOUND}"
             echo "::notice title=pgo-step::3 merge ($(ls "$PGO"/raw/*.profraw 2>/dev/null | wc -l) files) using $PROFDATA"
+            merge_rc=0
             "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \
-              > "$PGO/merge.log" 2>&1
-            echo "::notice title=pgo-merge-rc::rc=$? profdata=$(stat -c%s "$PGO/merged.profdata" 2>/dev/null || echo none) bytes"
+              > "$PGO/merge.log" 2>&1 || merge_rc=$?
+            echo "::notice title=pgo-merge-rc::rc=$merge_rc profdata=$(stat -c%s "$PGO/merged.profdata" 2>/dev/null || echo none) bytes"
             { sed -r 's/\x1b\[[0-9;]*[mK]//g' "$PGO/merge.log" | head -6 || true; } \
               | tr '\n' ' ' | fold -s -w 850 | while read -r chunk; do
                   echo "::notice title=pgo-merge-out::${chunk}"

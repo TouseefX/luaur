@@ -457,3 +457,28 @@ The spread across runs of the *same* binary is about +/-0.02x, so 0.999 and 1.00
 are the same number. The interpreter's hot path in this build is byte-identical
 to `de245b8e` (verified with `objdump`), which measured 1.014x — the difference
 between 1.004x and 1.014x is not in the code.
+
+## `panic = "abort"` was a correctness bug, and fixing it is free
+
+The `hyper` profile carried `panic = "abort"`, with a comment claiming "the
+interpreter never relies on unwinding out of a panic internally". That is false:
+the VM implements Luau's `luaD_throw` (its `longjmp`) as
+`panic_any(lua_exception)`, caught by `catch_unwind` in `luaD_rawrunprotected`.
+With abort, *nothing* could be caught, so every ordinary Lua error — `error(..)`,
+a failed `assert`, a type error, any error inside `pcall` — killed the process
+with SIGABRT and no message:
+
+    $ luaur -e 'print(pcall(error, "boom"))'     # exits 134, silent
+    $ luau  -e 'print(pcall(error, "boom"))'     # false  boom
+
+The benchmark suite never raises an error, so no measurement ever caught this.
+
+It is free to fix. Measured against the `panic = "abort"` binary, the same
+sources built with `panic = "unwind"` score **1.003x** (every program inside
++/-0.02x, i.e. noise), and the absolute suite result is unchanged at 1.010x.
+Unwinding only happens for `lua_exception` payloads, which
+`install_lua_exception_panic_hook` already keeps quiet, so the only cost is the
+landing pads the compiler emits.
+
+Profile `release` never had the problem (it has no `panic` key), so this was
+specific to the profile the benchmarks are built with.

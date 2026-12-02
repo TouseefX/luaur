@@ -36,6 +36,22 @@ exclude = ["fuzz"]
 lto = "fat"
 codegen-units = 1
 
+# `hyper`: the profile the benchmark rig uses to compare against upstream C++ Luau.
+# Same code generation knobs as `release`, plus `panic = "abort"` (the interpreter
+# never relies on unwinding out of a panic internally) and no debug info, which keeps
+# the dispatch loop's hot code compact.
+#
+# Profile-guided optimisation is layered on top of this from the outside, because it
+# needs a two-phase build (see `benchmarks/pgo.sh`):
+#     RUSTFLAGS="-Cprofile-use=target/pgo/merged.profdata" cargo build --profile hyper
+[profile.hyper]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+panic = "abort"
+debug = false
+
 [workspace.package]
 version = "0.1.8"
 edition = "2021"

@@ -220,63 +220,30 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             let mut op: u8 = LUAU_INSN_OP!(*pc) as u8;
 
             // --- hot numeric fast path -------------------------------------------------
-            // LLVM lowers the big `match` below so that each arm's `continue 'dispatch`
-            // is a jump to a *tail* dispatch block: two extra taken branches per
-            // dispatched instruction, where upstream C++ dispatches inline at the end
-            // of the arm (one `mov` + `jmp`). Re-dispatching from this small pre-match
-            // block gives the opcode its own dispatch site, which the compiler emits as
-            // a predictable compare chain instead of a second trip through the
-            // 89-entry jump table.
+            // `LOP_FORNLOOP` gets its own dispatch site here. This is *not* a `match`:
+            // a match would need a jump table / compare chain ahead of the body, and this
+            // body must stay the first thing emitted after the arm tail's dispatch (it
+            // then falls straight into the body with no taken branch). Written as a
+            // single `if`, LLVM emits `cmp $0x39` + `jne` on the *miss* path, which is
+            // already taken anyway.
             //
-            // The body is a verbatim copy of the `LOP_FORNLOOP` arm below, and it is
-            // entirely self-contained (it always ends in `continue 'dispatch`), so the
-            // copy cannot diverge from the arm: it is the arm, with a better dispatch.
-            //
-            // Order matters and is not obvious: LOP_FORNLOOP goes LAST. With the
-            // comparison arm in front of it, the whole suite measures 0.901x and
-            // fornum collapses to 0.54x, because whatever gets emitted adjacent to the
-            // FORNLOOP body displaces it. With FORNLOOP last, fornum stays at 1.01x and
-            // mandel gets the comparison win (0.67x -> 0.75x).
-            if !SINGLE_STEP {
-                let hot_op = match core::mem::transmute::<u8, LuauOpcode>(op) {
-                    LuauOpcode::LOP_JUMPIFNOTLT => {
-                        let insn = *pc;
-                        pc = pc.add(1);
-                        let aux: u32 = *pc;
-                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
-                        let rb = VM_REG!(aux, L, base) as *mut TValue;
-
-                        // number fast path; anything else falls through to the big
-                        // match, which holds the string and metamethod paths
-                        if ttisnumber!(ra as *const TValue) && ttisnumber!(rb as *const TValue) {
-                            pc = pc.offset(
-                                if !(nvalue!(ra as *const TValue) < nvalue!(rb as *const TValue)) {
-                                    LUAU_INSN_D!(insn) as isize
-                                } else {
-                                    1
-                                },
-                            );
-                            continue 'dispatch;
-                        }
-                        LuauOpcode::LOP_JUMPIFNOTLT
-                    }
-                    LuauOpcode::LOP_FORNLOOP => {
-                        VM_INTERRUPT!(L, pc, base);
-                        let insn = *pc;
-                        pc = pc.add(1);
-                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
-                        let limit = nvalue!(ra.add(0) as *const TValue);
-                        let step = nvalue!(ra.add(1) as *const TValue);
-                        let idx = nvalue!(ra.add(2) as *const TValue) + step;
-                        setnvalue!(ra.add(2), idx);
-                        if if step > 0.0 { idx <= limit } else { limit <= idx } {
-                            pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                        }
-                        continue 'dispatch;
-                    }
-                    other => other,
-                };
-                op = hot_op as u8;
+            // Do NOT add a second opcode to this block. Benchmarked: JUMPIFNOTLT here
+            // (before or after) costs fornum 1.01x -> 0.54x and the suite 1.014x ->
+            // 0.903x, because the neighbour forces a taken branch onto FORNLOOP's hot
+            // path and both arms stop being colocated. See docs/PERFORMANCE.md.
+            if !SINGLE_STEP && op == LuauOpcode::LOP_FORNLOOP as u8 {
+                VM_INTERRUPT!(L, pc, base);
+                let insn = *pc;
+                pc = pc.add(1);
+                let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
+                let limit = nvalue!(ra.add(0) as *const TValue);
+                let step = nvalue!(ra.add(1) as *const TValue);
+                let idx = nvalue!(ra.add(2) as *const TValue) + step;
+                setnvalue!(ra.add(2), idx);
+                if if step > 0.0 { idx <= limit } else { limit <= idx } {
+                    pc = pc.offset(LUAU_INSN_D!(insn) as isize);
+                }
+                continue 'dispatch;
             }
 
             // The C++ jump table indexes the opcode byte blindly; so do we.

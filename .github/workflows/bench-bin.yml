@@ -61,9 +61,12 @@ jobs:
           # which are readable through the API.
           if ! cargo build --profile hyper --bin run_luau --locked > build.log 2>&1; then
             grep -E '^(error|warning: unused)' -A 6 build.log | head -60
-            echo "::error::build failed; see annotation text"
-            msgs=$(grep -E '^error' -A 4 build.log | head -40 | sed 's/%/%25/g' | tr '\n' ' ' | sed 's/%0A//g')
-            echo "::error title=rustc::$msgs"
+            # Newlines would end the annotation early, and a journal line is capped
+            # at 1024 bytes, so flatten and split into several annotations.
+            grep -E '^error' -A 4 build.log | head -40 | tr '\n' ' ' \
+              | fold -s -w 850 | while read -r chunk; do
+                  echo "::error title=rustc::${chunk}"
+                done
             exit 1
           fi
           ls -la target/hyper/run_luau

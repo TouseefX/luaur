@@ -67,10 +67,20 @@ jobs:
             { grep -E '^(error|warning: unused)' -A 6 build.log || true; } | head -60 || true
             # Newlines would end the annotation early, and a journal line is capped
             # at 1024 bytes, so flatten and split into several annotations.
-            { tail -c 3000 build.log || true; } | tr '\n' ' ' \
-              | fold -s -w 850 | while read -r chunk; do
-                  echo "::error title=rustc-tail::${chunk}"
-                done || true
+            # Strip ANSI colour (grep for the diagnostic needs plain text) and emit
+            # the first few diagnostics, then the tail if the grep found none.
+            plain=$(sed -r 's/\x1b\[[0-9;]*[mK]//g' build.log)
+            printf '%s\n' "$plain" > build.plain.log
+            found=0
+            while IFS= read -r chunk; do
+              found=1
+              echo "::error title=rustc::${chunk}"
+            done < <(grep -E '^error(\[E[0-9]+\])?:' -A 5 build.plain.log 2>/dev/null | head -40 || true)
+            if [ "$found" = 0 ]; then
+              while IFS= read -r chunk; do
+                echo "::error title=rustc-tail::${chunk}"
+              done < <(tail -c 1500 build.plain.log | tr '\n' ' ' | fold -s -w 850 || true)
+            fi
             exit 1
           fi
           ls -la target/hyper/run_luau

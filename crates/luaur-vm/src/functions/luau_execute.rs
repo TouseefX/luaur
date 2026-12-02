@@ -217,7 +217,7 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 }
             }
 
-            let op: u8 = LUAU_INSN_OP!(*pc) as u8;
+            let mut op: u8 = LUAU_INSN_OP!(*pc) as u8;
 
             // --- hot numeric fast path -------------------------------------------------
             // LLVM lowers the big `match` below so that each arm's `continue 'dispatch`

@@ -49,7 +49,15 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 opt-level = 3
-panic = "abort"
+# `panic = "abort"` is NOT usable here: the VM implements `luaD_throw` (Luau's
+# longjmp) as `panic_any(lua_exception)`, caught by `catch_unwind` in
+# `luaD_rawrunprotected`. Abort makes that impossible, so *every* ordinary Lua
+# error (`error(..)`, a failed `assert`, a type error inside `pcall`) killed the
+# process with SIGABRT. The benchmark suite never raises an error, so the
+# benchmark numbers never noticed. Unwinding is restricted to `lua_exception`
+# payloads (see `install_lua_exception_panic_hook`), so the cost is limited to
+# the landing-pad/EH tables the compiler must emit.
+panic = "unwind"
 debug = false
 
 [workspace.package]

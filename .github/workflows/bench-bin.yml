@@ -61,6 +61,37 @@ jobs:
           # Job logs are not readable from every environment that consumes this
           # workflow's output, so surface compiler errors as workflow annotations,
           # which are readable through the API.
+          # Two-phase profile-guided build. Without a profile LLVM is guessing
+          # which match arms are hot, and it lays the dispatch loop out so that hot
+          # arms reach dispatch through a shared tail block; that guess is what this
+          # port fights with. Train on the benchmark suite itself, at the same
+          # target-cpu as the final build, so the profile's branch layout matches
+          # the machine the numbers come from.
+          PGO="$RUNNER_TEMP/pgo"
+          rm -rf "$PGO"; mkdir -p "$PGO/raw"
+          phase1_ok=0
+          if RUSTFLAGS="$EXTRA -Cprofile-generate=$PGO/raw" \
+               cargo build --profile hyper --bin run_luau --locked > build.log 2>&1; then
+            for prog in benchmarks/programs/*.lua; do
+              LLVM_PROFILE_FILE="$PGO/raw/%p-%m.profraw" \
+                target/hyper/run_luau "$prog" > /dev/null 2>&1 || true
+            done
+            PROFDATA="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin/llvm-profdata"
+            [ -x "$PROFDATA" ] || PROFDATA=llvm-profdata
+            if ls "$PGO"/raw/*.profraw > /dev/null 2>&1 \
+               && "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \
+                  >> build.log 2>&1; then
+              EXTRA="$EXTRA -Cprofile-use=$PGO/merged.profdata"
+              phase1_ok=1
+            fi
+          fi
+          if [ "$phase1_ok" = 1 ]; then
+            echo "::notice title=pgo::training on $(ls "$PGO"/raw/*.profraw | wc -l) profiles"
+          else
+            echo "::warning title=pgo::PGO phase failed; building without a profile"
+            EXTRA="${{ matrix.flags }}"
+          fi
+          export RUSTFLAGS="$EXTRA"
           if ! cargo build --profile hyper --bin run_luau --locked > build.log 2>&1; then
             # `|| true` on each: with pipefail a reader that closes the pipe early
             # (head) makes the whole pipeline report failure, which is not an error.

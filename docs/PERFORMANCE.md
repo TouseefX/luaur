@@ -121,3 +121,51 @@ Behind: `mandel` 0.61, `callheavy` 0.65, `fib` 0.74, `nbody` 0.82,
 `coroutineheavy` 0.86. Per-dispatch cost is ~2ns higher than C++ on every
 instruction, which is the dispatch shape described above; `callheavy` is not
 call-specific overhead, it is ~5 dispatches per call paying that same 2ns.
+
+## Where the remaining deficit actually is (measured, not assumed)
+
+The dispatch shape is not the main problem, and this was worth establishing
+before spending more effort on it:
+
+| micro (16 ops/iter, 1e7 iters) | luaur | C++ | ratio |
+| --- | --- | --- | --- |
+| `x = x + 1`  (serial chain, `ADDK`) | 2.62 ns/op | 2.64 ns/op | **1.00x** |
+| 16 independent `MOVE`s | 1.85 ns/op | 0.99 ns/op | 0.53x |
+| 16 independent `MUL`s | — | — | 0.64x |
+| per-call (`y = f(y)`, 8 calls/iter) | — | — | 0.85x |
+
+A serial arithmetic chain — the thing a naive "count the opcodes" model says
+should be dominated by dispatch — is at **parity**. So a dispatch rewrite buys
+nothing in latency-bound code, and the earlier claim that dispatch cost ~2 ns
+per instruction was wrong: it is hidden behind the dependency chain there.
+
+What is left is throughput-bound dispatch. Each arm ends in `continue
+'dispatch`, which LLVM lowers to a jump to one shared tail block that reloads
+`L`, re-tests the opcode and indexes the jump table; C++ dispatches inline
+from each arm. Giving MOVE/ADD/SUB/MUL their own compare-chain dispatch sites
+did improve the synthetic loops (MOVE 0.53x -> 0.75x) but cost more than it
+gained in real programs, because the chain taxes every opcode that is *not*
+one of the four. Whole suite 0.901x -> 0.792x. Reverted.
+
+One thing did come out of that work and stayed: the `continue_op` variable
+(see below), which lifted the suite to 0.913x.
+
+## `VM_CONTINUE` does not need a variable
+
+C++ `VM_CONTINUE(op)` is a `goto` straight to a case label. Translated
+literally it became a `continue_op` variable, set by four arms and read by
+every dispatch. It is not needed: every site rewinds `pc` onto the
+instruction it wants re-run (GETTABLEKSUDATA / SETTABLEKSUDATA /
+NAMECALLUDATA backpatch the opcode in place and step `pc` back 2; GETUDATA
+falls through to CALL with `pc` already on the CALL), so plain re-dispatch
+fetches the opcode C++ forces. Removing the variable removed a store from
+those paths and a select from the hot path of all 89 opcodes: 0.901x -> 0.913x.
+
+## Benchmarking gotcha: measure the engines interleaved
+
+`compare.sh` used to run every repetition of one binary and then every
+repetition of the other. Cache state, frequency scaling and background load
+then landed differently on each, which showed up as a **25% swing on identical
+work** — `callheavy` read 0.69x that way and 0.93x interleaved. The rig now
+interleaves the engines and repeats in the opposite order. Numbers from before
+that fix understate the port by a few percent.

@@ -56,6 +56,8 @@ jobs:
         run: |
           set -uo pipefail
           export RUSTFLAGS="$EXTRA"
+          mark() { echo "::error title=stage::$1"; }
+          trap 'rc=$?; mark "build step exited $rc"' EXIT
           # Job logs are not readable from every environment that consumes this
           # workflow's output, so surface compiler errors as workflow annotations,
           # which are readable through the API.

@@ -67,9 +67,9 @@ jobs:
             { grep -E '^(error|warning: unused)' -A 6 build.log || true; } | head -60 || true
             # Newlines would end the annotation early, and a journal line is capped
             # at 1024 bytes, so flatten and split into several annotations.
-            { grep -E '^error' -A 4 build.log || true; } | head -40 | tr '\n' ' ' \
+            { tail -c 3000 build.log || true; } | tr '\n' ' ' \
               | fold -s -w 850 | while read -r chunk; do
-                  echo "::error title=rustc::${chunk}"
+                  echo "::error title=rustc-tail::${chunk}"
                 done || true
             exit 1
           fi

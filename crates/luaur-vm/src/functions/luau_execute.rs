@@ -5,8 +5,9 @@
 //! ALL 89 `VM_CASE` opcode arms live HERE as match arms (the per-arm
 //! `vm_case_lvmexecute*.rs` node files are macro-extraction artifacts and
 //! become doc-pointers as their arms land). Control-flow mapping:
-//! `VM_NEXT()` -> `continue 'dispatch`; `VM_CONTINUE(op)` -> set
-//! `continue_op` + `continue 'dispatch`; `goto exit` -> `return`.
+//! `VM_NEXT()` -> `continue 'dispatch`; `VM_CONTINUE(op)` -> `continue
+//! 'dispatch` (every site rewinds `pc` onto the instruction first, so the next
+//! fetch picks the opcode up by itself); `goto exit` -> `return`.
 
 use crate::enums::lua_type::lua_Type;
 use crate::functions::lua_d_call::lua_d_call;
@@ -197,14 +198,12 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             (*l.p).k
         };
 
-        // C++ `VM_CONTINUE(op)` re-dispatches WITHOUT refetching `*pc`.
-        let mut continue_op: Option<u8> = None;
 
         // C++ `dispatch:` label; `VM_NEXT()` == `continue 'dispatch`.
         'dispatch: loop {
             // Note: in C++ this assert block is bypassed by computed goto
             // except in single-step mode; asserts only.
-            if SINGLE_STEP && continue_op.is_none() {
+            if SINGLE_STEP {
                 if (*(*L).global).cb.debugstep.is_some() && !luau_skipstep(LUAU_INSN_OP!(*pc) as u8)
                 {
                     let debugstep = (*(*L).global).cb.debugstep;
@@ -218,54 +217,23 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 }
             }
 
-            let mut op: u8 = match continue_op.take() {
-                Some(op) => op,
-                None => LUAU_INSN_OP!(*pc) as u8,
-            };
+            let op: u8 = LUAU_INSN_OP!(*pc) as u8;
 
-            // --- hot dispatch sites ----------------------------------------------------
-            // Upstream dispatches with one computed goto per opcode: each arm ends in
-            // `VM_NEXT()`, which reloads the opcode and jumps straight through
-            // kDispatchTable from *that arm's own* site. Expressed as a `match`, every arm
-            // instead ends in `continue 'dispatch`, which LLVM lowers to a jump to a
-            // *shared* tail dispatch block (reload `L`, re-test the opcode, index the jump
-            // table): one extra taken branch and one extra pointer reload per instruction
-            // versus C++.
+            // --- hot numeric fast path -------------------------------------------------
+            // LLVM lowers the big `match` below so that each arm's `continue 'dispatch`
+            // is a jump to a *tail* dispatch block: two extra taken branches per
+            // dispatched instruction, where upstream C++ dispatches inline at the end
+            // of the arm (one `mov` + `jmp`). Re-dispatching from this small pre-match
+            // block gives the opcode its own dispatch site, which the compiler emits as
+            // a predictable compare chain instead of a second trip through the
+            // 89-entry jump table.
             //
-            // That is invisible in latency-bound code, where the next instruction's work
-            // hides it, but it is the whole story in throughput-bound code. A loop body of
-            // 16 independent `MOVE`s -- essentially zero real work -- measures 0.533x
-            // against C++ (1.85 ns/dispatch vs 0.99); the same body with `ADD` or `MUL`
-            // measures 0.80x / 0.64x. Those ops are what numeric and table code is made of.
-            //
-            // So the ops that dominate real programs get their own dispatch site here,
-            // ahead of the big match, exactly as LOP_FORNLOOP already did (that alone
-            // moved fornum from 0.94x to 1.01x). Each arm here implements only the
-            // numeric fast path and, on anything else, restores `op` and falls through to
-            // the big match, which still holds the complete faithful arm (vectors,
-            // userdata, metamethods). The fast path is a verbatim copy of the original's,
-            // so the two cannot disagree about it.
-            //
-            // Ops are tested by their numeric value on purpose. A match over enum
-            // variants of *different variants* is dense enough that LLVM just builds
-            // another jump table, which puts a second indirect branch on the dispatch
-            // path and measured strictly worse than the shared block it replaced.
-            // Comparisons against constants compile to a compare chain that then falls
-            // through to the big match on the next llvm.expect after one or two tests.
-            // The numeric opcodes below are checked at compile time against the enum, so a
-            // hand-written value that drifts from the variant it means fails the build
-            // instead of silently executing a different instruction.
-            const _: () = {
-                assert!(LuauOpcode::LOP_FORNLOOP as u8 == 57);
-                assert!(LuauOpcode::LOP_MOVE as u8 == 6);
-                assert!(LuauOpcode::LOP_ADD as u8 == 33);
-                assert!(LuauOpcode::LOP_SUB as u8 == 34);
-                assert!(LuauOpcode::LOP_MUL as u8 == 35);
-            };
+            // The body is a verbatim copy of the `LOP_FORNLOOP` arm below, and it is
+            // entirely self-contained (it always ends in `continue 'dispatch`), so the
+            // copy cannot diverge from the arm: it is the arm, with a better dispatch.
             if !SINGLE_STEP {
-                match op {
-                    57 => {
-                        // LOP_FORNLOOP
+                let hot_op = match core::mem::transmute::<u8, LuauOpcode>(op) {
+                    LuauOpcode::LOP_FORNLOOP => {
                         VM_INTERRUPT!(L, pc, base);
                         let insn = *pc;
                         pc = pc.add(1);
@@ -279,69 +247,9 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         }
                         continue 'dispatch;
                     }
-                    6 => {
-                        // LOP_MOVE
-                        let insn = *pc;
-                        pc = pc.add(1);
-                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
-                        let rb = VM_REG!(LUAU_INSN_B!(insn), L, base) as *mut TValue;
-
-                        setobj_2_s!(L, ra, rb as *const TValue);
-                        continue 'dispatch;
-                    }
-                    33 => {
-                        // LOP_ADD
-                        let insn = *pc;
-                        pc = pc.add(1);
-                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
-                        let rb = VM_REG!(LUAU_INSN_B!(insn), L, base) as *mut TValue;
-                        let rc = VM_REG!(LUAU_INSN_C!(insn), L, base) as *mut TValue;
-
-                        if ttisnumber!(rb as *const TValue) && ttisnumber!(rc as *const TValue) {
-                            setnvalue!(
-                                ra,
-                                nvalue!(rb as *const TValue) + nvalue!(rc as *const TValue)
-                            );
-                            continue 'dispatch;
-                        }
-                        op = 33;
-                    }
-                    34 => {
-                        // LOP_SUB
-                        let insn = *pc;
-                        pc = pc.add(1);
-                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
-                        let rb = VM_REG!(LUAU_INSN_B!(insn), L, base) as *mut TValue;
-                        let rc = VM_REG!(LUAU_INSN_C!(insn), L, base) as *mut TValue;
-
-                        if ttisnumber!(rb as *const TValue) && ttisnumber!(rc as *const TValue) {
-                            setnvalue!(
-                                ra,
-                                nvalue!(rb as *const TValue) - nvalue!(rc as *const TValue)
-                            );
-                            continue 'dispatch;
-                        }
-                        op = 34;
-                    }
-                    35 => {
-                        // LOP_MUL
-                        let insn = *pc;
-                        pc = pc.add(1);
-                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
-                        let rb = VM_REG!(LUAU_INSN_B!(insn), L, base) as *mut TValue;
-                        let rc = VM_REG!(LUAU_INSN_C!(insn), L, base) as *mut TValue;
-
-                        if ttisnumber!(rb as *const TValue) && ttisnumber!(rc as *const TValue) {
-                            setnvalue!(
-                                ra,
-                                nvalue!(rb as *const TValue) * nvalue!(rc as *const TValue)
-                            );
-                            continue 'dispatch;
-                        }
-                        op = 35;
-                    }
-                    _ => {}
-                }
+                    other => other,
+                };
+                op = hot_op as u8;
             }
 
             // The C++ jump table indexes the opcode byte blindly; so do we.
@@ -1255,11 +1163,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     if luaur_common::FFlag::LuauCallFeedback.get() {
                         continue 'dispatch;
                     } else {
-                        // intentional fallthrough to CALL (C++ case fallthrough; pc
-                        // points at the CALL instruction, so forcing the dispatch op
-                        // is semantically identical)
+                        // intentional fallthrough to CALL (C++ case fallthrough):
+                        // pc points at the CALL instruction, so re-dispatching
+                        // fetches exactly the opcode C++ forces here
                         LUAU_ASSERT!(LUAU_INSN_OP!(*pc) == LuauOpcode::LOP_CALL as u32);
-                        continue_op = Some(LuauOpcode::LOP_CALL as u8);
                         continue 'dispatch;
                     }
                 }
@@ -4345,8 +4252,8 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         }
                     }
 
-                    // VM_CONTINUE(op): re-dispatch the original opcode without refetching
-                    continue_op = Some(op);
+                    // VM_CONTINUE(op): pc was not advanced, so re-dispatching
+                    // refetches this same opcode
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPXEQKNIL => {
@@ -4552,7 +4459,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     VM_PATCH_AUX_SLOT(pc.sub(1), kidx, 0);
 
                     pc = pc.sub(2);
-                    continue_op = Some(LuauOpcode::LOP_GETTABLEKS as u8); // VM_CONTINUE
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_SETUDATAKS => {
@@ -4649,7 +4555,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     VM_PATCH_AUX_SLOT(pc.sub(1), kidx, 0);
 
                     pc = pc.sub(2);
-                    continue_op = Some(LuauOpcode::LOP_SETTABLEKS as u8); // VM_CONTINUE
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_NAMECALLUDATA => {
@@ -4789,7 +4694,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     VM_PATCH_AUX_SLOT(pc.sub(1), kidx, 0);
 
                     pc = pc.sub(2);
-                    continue_op = Some(LuauOpcode::LOP_NAMECALL as u8); // VM_CONTINUE
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_NEWCLASSMEMBER => {

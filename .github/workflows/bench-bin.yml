@@ -81,9 +81,14 @@ jobs:
             PROFDATA="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin/llvm-profdata"
             [ -x "$PROFDATA" ] || PROFDATA=llvm-profdata
             echo "::notice title=pgo-step::3 merge ($(ls "$PGO"/raw/*.profraw 2>/dev/null | wc -l) files) using $PROFDATA"
-            if ls "$PGO"/raw/*.profraw > /dev/null 2>&1 \
-               && "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \
-                  >> build.log 2>&1; then
+            "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \
+              > "$PGO/merge.log" 2>&1
+            echo "::notice title=pgo-merge-rc::rc=$? profdata=$(stat -c%s "$PGO/merged.profdata" 2>/dev/null || echo none) bytes"
+            { sed -r 's/\x1b\[[0-9;]*[mK]//g' "$PGO/merge.log" | head -6 || true; } \
+              | tr '\n' ' ' | fold -s -w 850 | while read -r chunk; do
+                  echo "::notice title=pgo-merge-out::${chunk}"
+                done || true
+            if [ -s "$PGO/merged.profdata" ]; then
               echo "::notice title=pgo-step::4 merged ok"
               # rustc errors (not warns) when profile data does not match, e.g. an
               # empty train profile from an instrumented binary that emitted nothing.

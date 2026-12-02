@@ -37,9 +37,11 @@ lto = "fat"
 codegen-units = 1
 
 # `hyper`: the profile the benchmark rig uses to compare against upstream C++ Luau.
-# Same code generation knobs as `release`, plus `panic = "abort"` (the interpreter
-# never relies on unwinding out of a panic internally) and no debug info, which keeps
-# the dispatch loop's hot code compact.
+# Same code generation knobs as `release`, plus no debug info, which keeps the
+# dispatch loop's hot code compact. `panic` stays `unwind`: the VM implements
+# Luau's `luaD_throw` longjmp with `panic_any` caught by `catch_unwind`, so
+# `panic = "abort"` made every ordinary Lua error (`error()`, a failed `assert`,
+# a type error inside `pcall`) kill the process.
 #
 # Profile-guided optimisation is layered on top of this from the outside, because it
 # needs a two-phase build (see `benchmarks/pgo.sh`):

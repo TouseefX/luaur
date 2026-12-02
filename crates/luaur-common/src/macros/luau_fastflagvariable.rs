@@ -11,11 +11,20 @@
 #[macro_export]
 macro_rules! LUAU_FASTFLAGVARIABLE {
     ($flag:ident) => {
+        $crate::LUAU_FASTFLAGVARIABLE!($flag, false);
+    };
+    // C++ `FValue<bool> flag(#flag, def, false)`. The one-argument form is the
+    // `LUAU_FASTFLAGVARIABLE` macro proper and always defaults to `false`; this
+    // form exists for the few flags that postdate this port's translation
+    // baseline and already ship enabled upstream. Keeping their default `true`
+    // here (rather than relying on a caller having run `set_all_flags(true)`)
+    // matters because the unit tests and the compiler bins do not run it.
+    ($flag:ident, $default:expr) => {
         #[allow(non_upper_case_globals)]
         pub static $flag: $crate::records::f_value::FValue<bool> =
             $crate::records::f_value::FValue::new(
                 concat!(stringify!($flag), "\0").as_ptr() as *const core::ffi::c_char,
-                false,
+                $default,
                 false,
             );
     };

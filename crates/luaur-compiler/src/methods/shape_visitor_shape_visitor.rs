@@ -5,8 +5,8 @@ use luaur_common::records::dense_hash_map::DenseHashMap;
 use luaur_common::records::dense_hash_set::DenseHashSet;
 use luaur_common::records::dense_hash_table::DenseHasher;
 
-use crate::records::shape_visitor::ShapeVisitor;
 use crate::records::hasher::Hasher;
+use crate::records::shape_visitor::ShapeVisitor;
 
 impl DenseHasher<(*mut AstExprTable, AstName)> for Hasher {
     fn hash(&self, key: &(*mut AstExprTable, AstName)) -> usize {

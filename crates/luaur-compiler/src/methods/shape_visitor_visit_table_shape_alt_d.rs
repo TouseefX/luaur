@@ -1,6 +1,6 @@
-use luaur_ast::records::ast_stat_for::AstStatFor;
-use luaur_ast::records::ast_expr_constant_number::AstExprConstantNumber;
 use crate::records::shape_visitor::ShapeVisitor;
+use luaur_ast::records::ast_expr_constant_number::AstExprConstantNumber;
+use luaur_ast::records::ast_stat_for::AstStatFor;
 
 // TableShape.cpp: `static const int kMaxLoopBound = 16;`
 const K_MAX_LOOP_BOUND: i32 = 16;
@@ -35,7 +35,8 @@ pub fn visit_ast_stat_for(this: &mut ShapeVisitor<'_>, node: *mut AstStatFor) ->
                 && to_v <= K_MAX_LOOP_BOUND as f64
                 && stat_for.step.is_null()
             {
-                this.loops.try_insert(stat_for.var, to_v as core::ffi::c_uint);
+                this.loops
+                    .try_insert(stat_for.var, to_v as core::ffi::c_uint);
             }
         }
     }

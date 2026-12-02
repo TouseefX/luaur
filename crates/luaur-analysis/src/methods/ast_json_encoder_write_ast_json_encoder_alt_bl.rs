@@ -1,6 +1,6 @@
+use crate::macros::prop::PROP;
 use crate::records::ast_json_encoder::AstJsonEncoder;
 use crate::records::ast_node::AstNode;
-use crate::macros::prop::PROP;
 use luaur_ast::records::ast_expr::AstExpr;
 use luaur_ast::records::ast_expr_function::AstExprFunction;
 use luaur_ast::records::ast_stat_function::AstStatFunction;

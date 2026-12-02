@@ -73,7 +73,44 @@ jobs:
       # RUST_MIN_STACK (.cargo/config.toml) and the nextest thread/timeout config
       # (.config/nextest.toml) are picked up automatically on every platform.
       - name: Test workspace (default features)
-        run: cargo nextest run --workspace --locked
+        # Explicit shell: the failure-reporting step below is bash, and the
+        # default shell on the Windows runners is PowerShell.
+        shell: bash
+        # nextest's failure list is only visible in the job log, so publish it
+        # from a separate step. Keep this step minimal: `run:` executes under
+        # `bash -eo pipefail`, and any helper that pipes into `head` dies of
+        # SIGPIPE and turns a test failure into a confusing script error.
+        run: |
+          ANSI='s/\x1b\[[0-9;]*m//g'
+          cargo nextest run --workspace --locked --failure-output=immediate \
+            2>&1 | sed -e "$ANSI" > nextest.log
+
+      # Annotations are capped per step and unrelated log lines would eat the
+      # budget, so match only nextest's own report lines. The full log is also
+      # uploaded so it can be inspected without the Actions web UI.
+      - name: Report test failures
+        if: failure()
+        shell: bash
+        run: |
+          test -f nextest.log || { echo "::error::nextest.log was not produced"; exit 0; }
+          # `failure-output=immediate` prints the panic message on the lines
+          # right after the test header, so keep the surrounding window too.
+          grep -E -A6 "^[[:space:]]+FAIL \[|^[[:space:]]+Summary|panicked at|^error: " nextest.log > failed.log || true
+          n=0
+          while IFS= read -r line; do
+            n=$((n + 1))
+            [ "$n" -gt 20 ] && break
+            echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-400)"
+          done < failed.log
+          exit 0
+
+      - name: Upload nextest log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-log-${{ matrix.os }}
+          path: nextest.log
+          if-no-files-found: warn
 
       # The opt-in feature surface and doctests are platform-agnostic Rust; run
       # them once (on Linux) to keep CI minutes down. `async` and `send` now

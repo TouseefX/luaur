@@ -15,13 +15,21 @@ impl<'a> ShapeVisitor<'a> {
             let node_ref = &*node;
 
             if node_ref.vars.len() == 1 && node_ref.values.len() == 1 {
-                let value_ptr = *node_ref.values.as_slice().get(0).unwrap_or(&core::ptr::null_mut());
+                let value_ptr = *node_ref
+                    .values
+                    .as_slice()
+                    .get(0)
+                    .unwrap_or(&core::ptr::null_mut());
                 let table_ptr = get_table_hint(value_ptr);
 
                 if !table_ptr.is_null() {
                     let table_ref: &AstExprTable = &*table_ptr;
                     if table_ref.items.len() == 0 {
-                        let var_ptr = *node_ref.vars.as_slice().get(0).unwrap_or(&core::ptr::null_mut());
+                        let var_ptr = *node_ref
+                            .vars
+                            .as_slice()
+                            .get(0)
+                            .unwrap_or(&core::ptr::null_mut());
                         *self.tables.get_or_insert(var_ptr) = table_ptr;
                     }
                 }

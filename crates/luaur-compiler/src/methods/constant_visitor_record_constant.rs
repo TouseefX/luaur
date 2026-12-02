@@ -6,9 +6,18 @@ use luaur_ast::records::ast_local::AstLocal;
 use luaur_common::records::dense_hash_map::DenseHashMap;
 
 impl<'a> ConstantVisitor<'a> {
-    pub fn record_constant<T>(&mut self, map: &mut DenseHashMap<T, Constant>, key: T, value: &Constant)
-    where
-        T: Clone + Eq + core::hash::Hash + luaur_common::records::dense_hash_table::DenseDefault + Default + 'static,
+    pub fn record_constant<T>(
+        &mut self,
+        map: &mut DenseHashMap<T, Constant>,
+        key: T,
+        value: &Constant,
+    ) where
+        T: Clone
+            + Eq
+            + core::hash::Hash
+            + luaur_common::records::dense_hash_table::DenseDefault
+            + Default
+            + 'static,
     {
         let fold_optimize = luaur_common::FFlag::LuauCompileFoldOptimize.get();
         let propagate_table = luaur_common::FFlag::LuauCompilePropagateTableProps2.get();
@@ -46,7 +55,12 @@ impl<'a> ConstantVisitor<'a> {
         key: T,
         existing: Option<&Constant>,
     ) where
-        T: Clone + Eq + core::hash::Hash + luaur_common::records::dense_hash_table::DenseDefault + Default + 'static,
+        T: Clone
+            + Eq
+            + core::hash::Hash
+            + luaur_common::records::dense_hash_table::DenseDefault
+            + Default
+            + 'static,
     {
         // We use pointer comparison of the type ID to determine which log_change to call.
         // In Luau's ConstantFolding, T is either *mut AstExpr or *mut AstLocal.
@@ -54,18 +68,24 @@ impl<'a> ConstantVisitor<'a> {
 
         if let Some(expr_key) = key_any.downcast_ref::<*mut AstExpr>() {
             let m = unsafe {
-                core::mem::transmute::<&mut DenseHashMap<T, Constant>, &mut DenseHashMap<*mut AstExpr, Constant>>(
-                    map,
-                )
+                core::mem::transmute::<
+                    &mut DenseHashMap<T, Constant>,
+                    &mut DenseHashMap<*mut AstExpr, Constant>,
+                >(map)
             };
-            self.log_change_dense_hash_map_ast_expr_constant_ast_expr_constant(m, *expr_key, existing);
+            self.log_change_dense_hash_map_ast_expr_constant_ast_expr_constant(
+                m, *expr_key, existing,
+            );
         } else if let Some(local_key) = key_any.downcast_ref::<*mut AstLocal>() {
             let m = unsafe {
-                core::mem::transmute::<&mut DenseHashMap<T, Constant>, &mut DenseHashMap<*mut AstLocal, Constant>>(
-                    map,
-                )
+                core::mem::transmute::<
+                    &mut DenseHashMap<T, Constant>,
+                    &mut DenseHashMap<*mut AstLocal, Constant>,
+                >(map)
             };
-            self.log_change_dense_hash_map_ast_local_constant_ast_local_constant(m, *local_key, existing);
+            self.log_change_dense_hash_map_ast_local_constant_ast_local_constant(
+                m, *local_key, existing,
+            );
         }
     }
 }

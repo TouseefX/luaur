@@ -7,8 +7,8 @@ use luaur_ast::rtti::ast_node_as;
 use luaur_common::records::dense_hash_map::DenseHashMap;
 use luaur_common::records::dense_hash_set::DenseHashSet;
 
-use crate::records::shape_visitor::ShapeVisitor;
 use crate::records::hasher::Hasher;
+use crate::records::shape_visitor::ShapeVisitor;
 
 impl<'a> ShapeVisitor<'a> {
     pub fn assign_field_ast_expr_ast_name(&mut self, expr: *mut AstExpr, index: AstName) {

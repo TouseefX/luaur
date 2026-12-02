@@ -338,7 +338,11 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauInstantiationUsesPolarity);
     // Compiler/src/Builtins.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerBufferFastcalls);
-    // Compiler/src/Builtins.cpp
+    // Compiler/src/Builtins.cpp. Declared with the upstream default (`false`);
+    // the CLI enables it through `set_all_flags(true)`, exactly like every other
+    // non-Debug flag. Defaulting it to `true` here instead made the unit tests
+    // (which never call `set_all_flags`) see a `FASTCALL` for a builtin their
+    // committed bytecode expectations predate.
     crate::LUAU_FASTFLAGVARIABLE!(LuauCompileTableBuiltinsCreateClear);
     // Compiler/src/Builtins.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerFastcalls);

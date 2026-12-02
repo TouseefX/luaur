@@ -15,7 +15,11 @@ impl TableMutationTrackerDeprecated<'_> {
             // all values that align wrt indexing are simple - we just match them 1-1
             let vars_size = node_ref.vars.len();
             let values_size = node_ref.values.len();
-            let limit = if vars_size < values_size { vars_size } else { values_size };
+            let limit = if vars_size < values_size {
+                vars_size
+            } else {
+                values_size
+            };
 
             let vars_slice = node_ref.vars.as_slice();
             let values_slice = node_ref.values.as_slice();
@@ -31,10 +35,14 @@ impl TableMutationTrackerDeprecated<'_> {
                 let v = v.unwrap();
 
                 if !v.written {
-                    if self.is_constant_table_literal(rhs as *const luaur_ast::records::ast_expr::AstExpr) {
-                        *self.constant_tables.get_or_insert(local) = TableConstantKind::ConstantTable;
+                    if self.is_constant_table_literal(
+                        rhs as *const luaur_ast::records::ast_expr::AstExpr,
+                    ) {
+                        *self.constant_tables.get_or_insert(local) =
+                            TableConstantKind::ConstantTable;
                     } else if self.is_non_table_constant(rhs) {
-                        *self.constant_tables.get_or_insert(local) = TableConstantKind::ConstantOther;
+                        *self.constant_tables.get_or_insert(local) =
+                            TableConstantKind::ConstantOther;
                     }
                 }
 

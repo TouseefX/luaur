@@ -20,11 +20,13 @@ impl<'a> ConstantVisitor<'a> {
         };
 
         unsafe {
-            (*self.local_change_log).push(crate::records::local_constant_change::LocalConstantChange {
-                key,
-                old_value: old.unwrap_or_default(),
-                was_absent: old.is_none(),
-            });
+            (*self.local_change_log).push(
+                crate::records::local_constant_change::LocalConstantChange {
+                    key,
+                    old_value: old.unwrap_or_default(),
+                    was_absent: old.is_none(),
+                },
+            );
         }
     }
 }

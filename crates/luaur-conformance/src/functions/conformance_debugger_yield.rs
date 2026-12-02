@@ -21,9 +21,26 @@ pub unsafe extern "C" fn conformance_debugger_yield(l: *mut lua_State) -> bool {
     assert_eq!(breakhits % 2, 1);
     lua_checkstack(l, LUA_MINSTACK);
 
+    // These carry the expected value in the panic message: a bare `assert_eq!`
+    // reports only the macro's own line, which says nothing about which
+    // breakpoint diverged. The numbers below are the reference expectations.
     macro_rules! assert_stack_integer {
         ($value:expr) => {{
-            assert_eq!(lua_tointeger!(l, -1), $value);
+            let actual = lua_tointeger!(l, -1);
+            assert_eq!(
+                actual, $value,
+                "stack top at breakhit {}: expected {}, got {}",
+                breakhits, $value, actual
+            );
+            lua_pop(l, 1);
+        }};
+        ($value:expr, $what:expr) => {{
+            let actual = lua_tointeger!(l, -1);
+            assert_eq!(
+                actual, $value,
+                "{} at breakhit {}: expected {}, got {}",
+                $what, breakhits, $value, actual
+            );
             lua_pop(l, 1);
         }};
     }
@@ -31,9 +48,20 @@ pub unsafe extern "C" fn conformance_debugger_yield(l: *mut lua_State) -> bool {
     macro_rules! assert_local {
         ($level:expr, $slot:expr, $name:expr, $value:expr) => {{
             let local = lua_getlocal(l, $level, $slot);
-            assert!(!local.is_null());
-            assert_eq!(CStr::from_ptr(local).to_bytes(), $name);
-            assert_stack_integer!($value);
+            assert!(
+                !local.is_null(),
+                "getlocal(level={}, slot={}) is null at breakhit {}",
+                $level,
+                $slot,
+                breakhits
+            );
+            let found = CStr::from_ptr(local).to_bytes();
+            assert_eq!(
+                found, $name,
+                "local name at breakhit {} (level={}, slot={}): expected {:?}, got {:?}",
+                breakhits, $level, $slot, $name, found
+            );
+            assert_stack_integer!($value, core::concat!("local ", core::stringify!($name)));
         }};
     }
 

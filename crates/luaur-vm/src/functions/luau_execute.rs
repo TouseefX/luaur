@@ -198,6 +198,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             (*l.p).k
         };
 
+        // Set by `LOP_BREAK` only (see the fetch below); `None` on every other
+        // path, so the common dispatch keeps its single fetch.
+        let mut op_override: Option<u8> = None;
+
         // C++ `dispatch:` label; `VM_NEXT()` == `continue 'dispatch`.
         'dispatch: loop {
             // Note: in C++ this assert block is bypassed by computed goto
@@ -216,7 +220,17 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 }
             }
 
-            let mut op: u8 = LUAU_INSN_OP!(*pc) as u8;
+            // C++ `VM_CONTINUE(op)` re-dispatches the opcode it *names*, without
+            // refetching `*pc`. Only `LOP_BREAK` needs that: it leaves `pc` on
+            // itself and pushes the instruction held in the proto's `debuginsn`
+            // shadow array, so refetching would find `LOP_BREAK` again and fire
+            // the debugbreak hook forever (the debugger conformance test caught
+            // exactly that). `op_override` carries the shadowed opcode for that
+            // one arm; every other opcode leaves it `None`.
+            let mut op: u8 = match op_override.take() {
+                Some(shadowed) => shadowed,
+                None => LUAU_INSN_OP!(*pc) as u8,
+            };
 
             // --- hot numeric fast path -------------------------------------------------
             // `LOP_FORNLOOP` gets its own dispatch site here. This is *not* a `match`:
@@ -4093,10 +4107,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     };
                     LUAU_ASSERT!(!(*proto).debuginsn.is_null());
 
-                    let op = *(*proto)
+                    let shadowed = *(*proto)
                         .debuginsn
                         .add(pc.offset_from((*proto).code) as usize);
-                    LUAU_ASSERT!(op != LuauOpcode::LOP_BREAK as u8);
+                    LUAU_ASSERT!(shadowed != LuauOpcode::LOP_BREAK as u8);
 
                     if (*(*L).global).cb.debugbreak.is_some() {
                         let debugbreak = (*(*L).global).cb.debugbreak;
@@ -4110,8 +4124,9 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         }
                     }
 
-                    // VM_CONTINUE(op): pc was not advanced, so re-dispatching
-                    // refetches this same opcode
+                    // VM_CONTINUE(shadowed): `pc` still points at this
+                    // LOP_BREAK, so the shadowed opcode has to be carried over.
+                    op_override = Some(shadowed);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPXEQKNIL => {

@@ -482,3 +482,53 @@ landing pads the compiler emits.
 
 Profile `release` never had the problem (it has no `panic` key), so this was
 specific to the profile the benchmarks are built with.
+
+## `VM_CONTINUE` needs a variable after all (and keeping it free)
+
+An earlier revision of this file argued the dispatch-time opcode override
+could go, because every `VM_CONTINUE` site rewinds `pc` onto the instruction
+it wants re-run. That is true of the `GETUDATA`/`SETUDATA`/`NAMECALLUDATA`
+arms - they backpatch the opcode in place and step `pc` back - but not of
+`LOP_BREAK`, which leaves `pc` pointing at itself and carries the real
+instruction in the proto's `debuginsn` shadow array:
+
+    uint8_t op = L->ci->p->debuginsn[pc - L->ci->p->code];
+    VM_CONTINUE(op);          // CASE_##op, not the byte at *pc
+
+Refetching there finds `LOP_BREAK` again. Every breakpoint then re-fires the
+`debugbreak` hook in an unbounded loop, which is what the `Debugger`
+conformance test was failing on - not flakiness, an infinite loop that only
+looked nondeterministic because the hook's own assertions fired first and
+aborted the process inside an `extern "C"` frame.
+
+The override is carried as a `(u8, bool)` pair rather than `Option<u8>`
+because of what the two compile to. `Option<u8>` puts a `test`/`jne` in
+front of the opcode load on **every** dispatched instruction:
+
+    xor    %r13d,%r13d
+    test   $0x1,%r13b
+    jne    <skip the load>
+    movzbl (%r14),%ebp
+
+The boolean pair compiles back to the original unconditional load plus a
+`cmove`, which is byte-identical to the code before the breakpoint path
+existed:
+
+    xor    %r14d,%r14d
+    mov    0x0(%rbp),%ebx
+    test   %r14b,%r14b
+    movzbl %r14b,%eax
+    cmove  %ebx,%eax
+
+A byte sentinel is not an option: `LOP_NOP` is 0 and is a real instruction, so
+"shadowed a NOP" and "nothing to override" would be the same value.
+
+## What the local sandbox can and cannot measure
+
+Most of the numbers in this file come from CI-built binaries measured on the
+runner that built them. The 2-core shared sandbox the port is developed in
+cannot reproduce them: the same binary run twice, minutes apart, swings 7-11%
+on `fib` and `nbody`, and the absolute suite score sits around 0.93-0.96x
+where CI reports 1.010x. Differences below roughly 5% are invisible there, so
+changes of that size have to be decided from the generated code (as the
+`cmove` vs `jne` question above was) rather than from a wall-clock run.

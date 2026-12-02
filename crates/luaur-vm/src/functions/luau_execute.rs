@@ -198,7 +198,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             (*l.p).k
         };
 
-
         // C++ `dispatch:` label; `VM_NEXT()` == `continue 'dispatch`.
         'dispatch: loop {
             // Note: in C++ this assert block is bypassed by computed goto
@@ -240,7 +239,11 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 let step = nvalue!(ra.add(1) as *const TValue);
                 let idx = nvalue!(ra.add(2) as *const TValue) + step;
                 setnvalue!(ra.add(2), idx);
-                if if step > 0.0 { idx <= limit } else { limit <= idx } {
+                if if step > 0.0 {
+                    idx <= limit
+                } else {
+                    limit <= idx
+                } {
                     pc = pc.offset(LUAU_INSN_D!(insn) as isize);
                 }
                 continue 'dispatch;

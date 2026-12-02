@@ -96,7 +96,9 @@ pub unsafe fn str_format(L: *mut lua_State) -> c_int {
                         // straight into a stack buffer instead.
                         let mut buf = [0u8; 32];
                         match fast_int(&spec, value, &mut buf) {
-                            Some(len) => lua_l_addlstring(&mut b, buf.as_ptr() as *const c_char, len),
+                            Some(len) => {
+                                lua_l_addlstring(&mut b, buf.as_ptr() as *const c_char, len)
+                            }
                             None => {
                                 let out = format_int(&spec, value);
                                 lua_l_addlstring(&mut b, out.as_ptr() as *const c_char, out.len());

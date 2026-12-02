@@ -94,6 +94,14 @@ jobs:
               PROFDATA="$(ls /usr/bin/llvm-profdata* /usr/lib/llvm-*/bin/llvm-profdata 2>/dev/null | head -1 || true)"
             fi
             echo "::notice title=pgo-profdata::${PROFDATA:-NOT FOUND}"
+            # `LLVM_PROFILE_FILE=%p-%m.profraw` expands %m to the *binary's* build
+            # signature hash; if that is unavailable LLVM writes no file at all.
+            # Without a positive count the merge is handed a literal glob.
+            nraw=$(ls -1 "$PGO"/raw 2>/dev/null | wc -l)
+            echo "::notice title=pgo-raw-count::${nraw} files in $PGO/raw"
+            ls -1 "$PGO"/raw 2>/dev/null | head -3 | while read -r f; do
+              echo "::notice title=pgo-raw-file::${f}"
+            done || true
             echo "::notice title=pgo-step::3 merge ($(ls "$PGO"/raw/*.profraw 2>/dev/null | wc -l) files) using $PROFDATA"
             merge_rc=0
             "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \

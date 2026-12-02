@@ -1,12 +1,11 @@
 name: Bench binary
 
-# Builds the benchmark CLI with the `hyper` profile, so measurements are taken
-# from a binary a normal `cargo build` produced.
+# Builds the benchmark CLI with the `hyper` profile so measurements come from a
+# binary a normal `cargo build` produced.
 #
-# The binary is committed to a `ci-dist` branch rather than published as an
-# artifact: workflow artifacts are served from blob storage, which is fine for a
-# browser but not reachable from every environment that wants to fetch the
-# result. A branch is plain git, which always is.
+# Each variant is published to its own `ci-dist-<variant>` branch rather than as
+# a workflow artifact: artifacts are served from blob storage (not reachable from
+# every environment that fetches results), whereas a branch is plain git.
 on:
   push:
     branches: ["arena/**"]
@@ -22,11 +21,24 @@ env:
 
 jobs:
   bench-bin:
-    name: Build run_luau (hyper)
+    name: Build run_luau (${{ matrix.variant }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # What rustc produces by default: generic x86-64.
+          - variant: generic
+            flags: ""
+          # Tuned for the benchmark host. The C++ reference is compiled for the
+          # machine it runs on, so an untuned Rust build understates this port.
+          - variant: znver3
+            flags: "-C target-cpu=znver3"
+          - variant: native
+            flags: "-C target-cpu=native"
     steps:
       - uses: actions/checkout@v4
 
@@ -36,34 +48,30 @@ jobs:
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2
         with:
-          key: bench-hyper
+          key: bench-${{ matrix.variant }}
 
       - name: Build run_luau
-        run: cargo build --profile hyper --bin run_luau --locked
-
-      - name: Report binary
-        run: |
-          ls -la target/hyper/run_luau
-          file target/hyper/run_luau
-          echo "sha= $(sha256sum target/hyper/run_luau | cut -d' ' -f1)"
-
-      - name: Publish binary to ci-dist
+        env:
+          EXTRA: ${{ matrix.flags }}
         run: |
           set -euo pipefail
-          mkdir -p /tmp/dist
-          cp target/hyper/run_luau /tmp/dist/run_luau-hyper
-          cat > /tmp/dist/README.txt <<TXT
-          run_luau-hyper: luaur benchmark CLI, built with the 'hyper' profile.
-          source commit: ${{ github.sha }}
-          source ref:    ${{ github.ref_name }}
-          built on:      ${{ runner.os }} ($(uname -m)), rust stable
-          TXT
-          cd /tmp/dist
-          git init -q -b ci-dist
+          export RUSTFLAGS="$EXTRA"
+          cargo build --profile hyper --bin run_luau --locked
+          ls -la target/hyper/run_luau
+
+      - name: Publish binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist && cd dist
+          cp ../target/hyper/run_luau "run_luau-hyper-${{ matrix.variant }}"
+          printf 'variant: %s\nflags: %s\ncommit: %s\n' \
+            "${{ matrix.variant }}" "${{ matrix.flags }}" "${{ github.sha }}" > README.txt
+          git init -q -b out
           git config user.email "ci@github.com"
           git config user.name "ci"
           git add -A
-          git commit -q -m "run_luau-hyper for ${{ github.sha }}"
+          git commit -q -m "run_luau-hyper-${{ matrix.variant }} @ ${{ github.sha }}"
           git push -q --force \
-            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-dist
-          echo "published ci-dist -> $(git rev-parse HEAD)"
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/ci-dist-${{ matrix.variant }}
+          echo "published ci-dist-${{ matrix.variant }}"

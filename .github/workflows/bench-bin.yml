@@ -89,6 +89,10 @@ jobs:
             echo "::notice title=pgo::training on $(ls "$PGO"/raw/*.profraw | wc -l) profiles"
           else
             echo "::warning title=pgo::PGO phase failed; building without a profile"
+            { tail -c 2500 build.log || true; } | tr '\n' ' ' \
+              | fold -s -w 850 | while read -r chunk; do
+                  echo "::warning title=pgo-log::${chunk}"
+                done || true
             EXTRA="${{ matrix.flags }}"
           fi
           export RUSTFLAGS="$EXTRA"

@@ -218,10 +218,43 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 }
             }
 
-            let op: u8 = match continue_op.take() {
+            let mut op: u8 = match continue_op.take() {
                 Some(op) => op,
                 None => LUAU_INSN_OP!(*pc) as u8,
             };
+
+            // --- hot numeric fast path -------------------------------------------------
+            // LLVM lowers the big `match` below so that each arm's `continue 'dispatch`
+            // is a jump to a *tail* dispatch block: two extra taken branches per
+            // dispatched instruction, where upstream C++ dispatches inline at the end
+            // of the arm (one `mov` + `jmp`). Re-dispatching from this small pre-match
+            // block gives the opcode its own dispatch site, which the compiler emits as
+            // a predictable compare chain instead of a second trip through the
+            // 89-entry jump table.
+            //
+            // The body is a verbatim copy of the `LOP_FORNLOOP` arm below, and it is
+            // entirely self-contained (it always ends in `continue 'dispatch`), so the
+            // copy cannot diverge from the arm: it is the arm, with a better dispatch.
+            if !SINGLE_STEP {
+                let hot_op = match core::mem::transmute::<u8, LuauOpcode>(op) {
+                    LuauOpcode::LOP_FORNLOOP => {
+                        VM_INTERRUPT!(L, pc, base);
+                        let insn = *pc;
+                        pc = pc.add(1);
+                        let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
+                        let limit = nvalue!(ra.add(0) as *const TValue);
+                        let step = nvalue!(ra.add(1) as *const TValue);
+                        let idx = nvalue!(ra.add(2) as *const TValue) + step;
+                        setnvalue!(ra.add(2), idx);
+                        if if step > 0.0 { idx <= limit } else { limit <= idx } {
+                            pc = pc.offset(LUAU_INSN_D!(insn) as isize);
+                        }
+                        continue 'dispatch;
+                    }
+                    other => other,
+                };
+                op = hot_op as u8;
+            }
 
             // The C++ jump table indexes the opcode byte blindly; so do we.
             match core::mem::transmute::<u8, LuauOpcode>(op) {

@@ -267,6 +267,38 @@ arms are genuinely slow, and `mandel` (0.66x) is built from them. Both remaining
 gaps (mandel's comparisons, fib's recursion) are per-instruction codegen in
 specific arms, not dispatch shape.
 
+## Why the pre-dispatch block can only ever hold one opcode
+
+The `LOP_FORNLOOP` pre-dispatch in `luau_execute.rs` is a single `if`, not a
+`match`. That is not a stylistic choice, and it is the whole explanation for
+two otherwise baffling measurements (fornum 1.01x -> 0.54x, suite 1.014x ->
+0.903x) that showed up every time a second opcode was added to the block.
+
+LLVM places each arm body **immediately after the tail dispatch** that jumps to
+it, so the arm ends in a fall-through `mov; jmp` into the next dispatch — the
+same as upstream C++'s `dispatch:` label at the end of a case. With the block
+written as `if !SINGLE_STEP && op == LOP_FORNLOOP as u8`, the compiled shape is:
+
+    cmp $0x39,%bl          ; the pre-dispatch test
+    jne <tail dispatch>    ; miss -> the big match (already a taken branch)
+    ...FORNLOOP body...
+    cmp $0x39,%bl          ; the tail dispatch, cost 2 instructions
+    jne <tail dispatch>
+    jmp <body>             ; taken, predicted
+
+With `match`, LLVM must emit a compare/jump-tree to choose between the arms
+*before* the first body, so the FORNLOOP body loses its fall-through position
+and the arm-tail dispatch gains a second test. The observed result was fornum at
+0.54x with two extra taken branches per loop iteration. `if` keeps the single
+body adjacent to the dispatch and costs one extra `cmp`/`jne` per dispatch.
+
+**Do not add a second opcode to that block.** The JUMPIFNOTLT arm was tried both
+before and after FORNLOOP; both cost about 11% on the suite. mandel does gain
+the comparison fast path (0.67x -> 0.74x) but fornum gives back far more than
+mandel gains. The comparison arms are slow for a different reason (see above:
+`LOP_JUMPIFNOTLT` in the big `match` reaches its body through the relative table,
+but the arm itself is already only ~8 instructions).
+
 ## The absolute-table question, settled
 
 The reference dispatches through an **absolute** jump table (`mov (%r10,%rax,8),%rax;
@@ -353,3 +385,20 @@ when this session started.
 specific arms rather than dispatch shape: a loop of *only* a comparison
 measures 0.62x, and fib is a ~52 ns per-call gap that scales with recursion
 depth (a non-recursive leaf call in a loop measures 1.05x — faster than C++).
+
+## Two-opcode pre-dispatch, measured again (negative)
+
+Re-tested the JUMPIFNOTLT+FORNLOOP pre-dispatch with both source orders, because
+the first measurement may have been confused by the FORNLOOP arm not being last.
+
+| build | suite | fornum | mandel |
+| --- | --- | --- | --- |
+| `de245b8e` FORNLOOP only | **1.014x** | 1.010 | 0.672 |
+| JUMPIFNOTLT then FORNLOOP (`match`) | 0.901x | 0.538 | 0.739 |
+| FORNLOOP then JUMPIFNOTLT (`match`) | 0.903x | 0.536 | 0.723 |
+| FORNLOOP only, written as `if` | 1.003x | 1.010 | 0.670 |
+
+Order is irrelevant: any second arm costs fornum ~4.5x and the suite ~11%. The
+`if` form above reproduces `de245b8e`'s hot-path assembly byte for byte; the
+0.011x suite difference between the two FORNLOOP-only builds is PGO layout luck
+in cold arms (identical `mandel`/`fornum`, ~1% everywhere else).

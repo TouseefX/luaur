@@ -31,6 +31,12 @@ use core::ffi::c_int;
 /// Marker: this fast path cannot handle the call, fall back to the slow path.
 const MISS: c_int = -1;
 
+/// Temporary instrumentation: index 0=byte,1=len,2=sub,3=abs,4=floor,5=sqrt,6=max,7=min,8=rawequal,9=rawlen
+pub static mut FASTHIT: [u64; 16] = [0; 16];
+pub static mut FASTMISS: [u64; 16] = [0; 16];
+macro_rules! hit { ($i:expr) => { unsafe { FASTHIT[$i] += 1; } } }
+macro_rules! miss { ($i:expr) => { unsafe { FASTMISS[$i] += 1; } } }
+
 /// `luaC_needsGC`: creating a string can trigger a GC step, and the fast path
 /// cannot run one, so callers must bail out when a step is due.
 #[inline]
@@ -75,6 +81,7 @@ pub unsafe fn luau_f_byte(
                 for k in 0..c {
                     setnvalue!(res.add(k as usize), *s.add((i + k - 1) as usize) as f64);
                 }
+                hit!(0);
                 return c;
             }
         }
@@ -96,8 +103,10 @@ pub unsafe fn luau_f_len(
     if nparams >= 1 && nresults <= 1 && ttisstring!(arg0) {
         let ts = tsvalue!(arg0);
         setnvalue!(res, (*ts).len as f64);
+        hit!(1);
         return 1;
     }
+    miss!(1);
     MISS
 }
 
@@ -129,6 +138,7 @@ pub unsafe fn luau_f_sub(
         if i >= 1 && j >= i && ((j - 1) as u32) < (*ts).len {
             let s = luaS_newlstr(L, getstr(ts).add((i - 1) as usize), (j - i + 1) as usize);
             crate::macros::setsvalue::setsvalue!(L, res, s);
+            hit!(2);
             return 1;
         }
     }
@@ -146,6 +156,7 @@ fn unary(
     unsafe {
         if nparams >= 1 && nresults <= 1 && ttisnumber!(arg0) {
             setnvalue!(res, f(nvalue!(arg0)));
+            hit!(4);
             return 1;
         }
     }
@@ -245,6 +256,7 @@ pub unsafe fn luau_f_minmax(
         }
 
         setnvalue!(res, r);
+        hit!(6);
         return 1;
     }
     MISS

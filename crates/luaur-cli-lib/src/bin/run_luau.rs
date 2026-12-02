@@ -14,6 +14,7 @@ use luaur_compiler::functions::luau_compile::luau_compile;
 use luaur_vm::functions::lua_debugtrace::lua_debugtrace;
 use luaur_vm::functions::lua_l_newstate::lua_l_newstate;
 use luaur_vm::functions::lua_l_openlibs::lua_l_openlibs;
+use luaur_vm::functions::lua_l_sandbox::lua_l_sandbox;
 use luaur_vm::functions::lua_newthread::lua_newthread;
 use luaur_vm::functions::lua_resume::lua_resume;
 use luaur_vm::functions::lua_tolstring::lua_tolstring;
@@ -74,6 +75,13 @@ fn main() {
         let l = lua_l_newstate();
         assert!(!l.is_null(), "lua_l_newstate returned null");
         lua_l_openlibs(l);
+        // CLI/src/Repl.cpp:233 calls luaL_sandbox once the stdlibs are registered.
+        // Besides freezing the globals, this is what marks the global environment
+        // "safe", which the interpreter requires before it may take either fast
+        // path: GETIMPORT's cached-import path and FASTCALL's builtin table both
+        // check `env->safeenv`. Without it every such access falls back to a full
+        // table lookup / real call.
+        lua_l_sandbox(l);
         let t = lua_newthread(l);
         assert!(!t.is_null(), "lua_newthread returned null");
 

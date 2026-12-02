@@ -1,8 +1,12 @@
 name: Bench binary
 
-# Builds the benchmark CLI with the `hyper` profile and publishes it as a
-# downloadable artifact, so measurements are taken from a binary produced by a
-# normal `cargo build` rather than a hand-assembled local tree.
+# Builds the benchmark CLI with the `hyper` profile, so measurements are taken
+# from a binary a normal `cargo build` produced.
+#
+# The binary is committed to a `ci-dist` branch rather than published as an
+# artifact: workflow artifacts are served from blob storage, which is fine for a
+# browser but not reachable from every environment that wants to fetch the
+# result. A branch is plain git, which always is.
 on:
   push:
     branches: ["arena/**"]
@@ -18,13 +22,11 @@ env:
 
 jobs:
   bench-bin:
-    name: Build run_luau (${{ matrix.profile }})
+    name: Build run_luau (hyper)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [hyper, release]
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -34,19 +36,34 @@ jobs:
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2
         with:
-          key: bench-${{ matrix.profile }}
+          key: bench-hyper
 
       - name: Build run_luau
-        run: cargo build --profile ${{ matrix.profile }} --bin run_luau --locked
+        run: cargo build --profile hyper --bin run_luau --locked
 
       - name: Report binary
         run: |
-          ls -la target/${{ matrix.profile }}/run_luau
-          file target/${{ matrix.profile }}/run_luau
+          ls -la target/hyper/run_luau
+          file target/hyper/run_luau
+          echo "sha= $(sha256sum target/hyper/run_luau | cut -d' ' -f1)"
 
-      - name: Upload binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: run_luau-${{ matrix.profile }}
-          path: target/${{ matrix.profile }}/run_luau
-          if-no-files-found: error
+      - name: Publish binary to ci-dist
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dist
+          cp target/hyper/run_luau /tmp/dist/run_luau-hyper
+          cat > /tmp/dist/README.txt <<TXT
+          run_luau-hyper: luaur benchmark CLI, built with the 'hyper' profile.
+          source commit: ${{ github.sha }}
+          source ref:    ${{ github.ref_name }}
+          built on:      ${{ runner.os }} ($(uname -m)), rust stable
+          TXT
+          cd /tmp/dist
+          git init -q -b ci-dist
+          git config user.email "ci@github.com"
+          git config user.name "ci"
+          git add -A
+          git commit -q -m "run_luau-hyper for ${{ github.sha }}"
+          git push -q --force \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-dist
+          echo "published ci-dist -> $(git rev-parse HEAD)"

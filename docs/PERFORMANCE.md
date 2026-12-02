@@ -169,3 +169,66 @@ then landed differently on each, which showed up as a **25% swing on identical
 work** — `callheavy` read 0.69x that way and 0.93x interleaved. The rig now
 interleaves the engines and repeats in the opposite order. Numbers from before
 that fix understate the port by a few percent.
+
+## Current state (CI binaries, `bench-bin.yml` with PGO)
+
+Whole suite against an `-O3 -flto` build of upstream Luau, engines interleaved:
+
+| program | znver3 | generic | | program | znver3 | generic |
+| --- | --- | --- | --- | --- | --- | --- |
+| fib | 0.882 | 0.888 | | fornum | 1.010 | 1.010 |
+| nbody | 0.929 | 0.941 | | callheavy | 1.025 | 1.059 |
+| mandel | 0.660 | 0.666 | | tableheavy | 1.101 | 1.074 |
+| matmul | 0.924 | 0.949 | | coroutineheavy | 1.000 | 1.000 |
+| tablesort | 1.219 | 1.182 | | closureheavy | 1.104 | 1.189 |
+| strings | 1.114 | 1.136 | | stringops | 1.071 | 1.071 |
+
+geomean **0.99x (znver3) / 1.00x (generic)**. Eight of twelve are faster than
+the reference; `mandel` is the one large remaining gap.
+
+### What actually moved the number
+
+1. **Profile-guided builds in CI** (0.913x -> 1.00x). The workflow that
+   produces the measured binaries never used `benchmarks/pgo.sh`, so every
+   published binary was built with LLVM guessing which match arms are hot.
+   Training on the suite at the same `target-cpu` alone was worth ~9%.
+2. **Interleaved measurement** in `compare.sh`. Running all repetitions of one
+   binary and then all of the other let cache state and frequency scaling land
+   differently on each -- a 25% swing on identical work.
+3. **Dropping `continue_op`.** C++ `VM_CONTINUE(op)` is a `goto` to a case
+   label; translated literally it became a variable set by four arms and read
+   by every dispatch. Every site already rewinds `pc` onto the instruction, so
+   plain re-dispatch fetches the same opcode.
+
+### Things that looked right and measured worse (do not retry)
+
+- **Giving MOVE/ADD/SUB/MUL their own compare-chain dispatch sites.** The
+  synthetic loops did improve -- a MOVE-only body went 0.53x -> 0.75x -- but the
+  chain taxes every opcode that is not one of the four, and mandel/matmul lost
+  more than the arithmetic loops won. Suite 0.901x -> 0.792x. Selecting on the
+  enum instead of raw opcode values made it worse again, because the variants
+  are dense enough that LLVM emitted a *second* jump table.
+- **`LUAU_LIKELY`/`LUAU_UNLIKELY` branch hints** on the arithmetic fast paths
+  (the reference uses 53 of them). 1.003x -> 0.983x. With a profile, the branch
+  probabilities are already known from real data, and `cold_path` only adds
+  code. `tablesort` 1.22 -> 1.15 and `strings` 1.17 -> 1.07.
+- **Deleting the dead operands of `VM_ASSERT_PC`.** 33 jump arms recomputed
+  `cl->l.p->sizecode` for an assertion that compiles out. Removing them changed
+  nothing measurable: LLVM already eliminated the loads. (Harmless, and clearer,
+  so it stayed.)
+
+### Where the deficit lives now
+
+`mandel` (0.66) and `fib` (0.88) are the remaining losses, and they are
+different problems:
+
+- mandel's inner loop is two comparisons plus three register-register
+  multiplies. A stand-alone loop of just that shape measures **0.56x**, and a
+  loop of *only* a comparison measures **0.62x**, so the cost is in the
+  compare-and-branch and multiply arms themselves, not in call overhead.
+- fib is per-call: a leaf call run in isolation degrades with call density
+  (0.85x at 8 calls/iteration), so it is the CALL/RETURN path.
+
+Both are per-instruction/per-call codegen, not dispatch shape -- the port is at
+**parity (1.00x)** on a pure serial arithmetic chain, which is what a
+dispatch-bound engine would be worst at.

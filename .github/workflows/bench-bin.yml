@@ -81,7 +81,10 @@ jobs:
             if ls "$PGO"/raw/*.profraw > /dev/null 2>&1 \
                && "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \
                   >> build.log 2>&1; then
-              EXTRA="$EXTRA -Cprofile-use=$PGO/merged.profdata"
+              # rustc errors (not warns) when profile data does not match, e.g. an
+              # empty train profile from an instrumented binary that emitted nothing.
+              # Keep it non-fatal: a partial profile still beats none.
+              EXTRA="$EXTRA -Cprofile-use=$PGO/merged.profdata -Cllvm-args=-pgo-warn-missing-function"
               phase1_ok=1
             fi
           fi

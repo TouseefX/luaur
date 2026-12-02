@@ -198,9 +198,14 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             (*l.p).k
         };
 
-        // Set by `LOP_BREAK` only (see the fetch below); `None` on every other
-        // path, so the common dispatch keeps its single fetch.
-        let mut op_override: Option<u8> = None;
+        // `LOP_BREAK` re-dispatches the instruction in the proto's `debuginsn`
+        // shadow array rather than the byte at `pc` (see the arm). A separate
+        // `bool` keeps the opcode fetch below an unconditional load plus a
+        // `cmove`; carrying it in an `Option<u8>` compiles to a `test`/`jne`
+        // pair instead - a branch that is never taken on any real workload but
+        // sits on every dispatched instruction. The shadowed opcode cannot use
+        // a byte sentinel because `LOP_NOP` is 0 and a real instruction.
+        let (mut op, mut has_shadowed): (u8, bool) = (0, false);
 
         // C++ `dispatch:` label; `VM_NEXT()` == `continue 'dispatch`.
         'dispatch: loop {
@@ -220,17 +225,14 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 }
             }
 
-            // C++ `VM_CONTINUE(op)` re-dispatches the opcode it *names*, without
-            // refetching `*pc`. Only `LOP_BREAK` needs that: it leaves `pc` on
-            // itself and pushes the instruction held in the proto's `debuginsn`
-            // shadow array, so refetching would find `LOP_BREAK` again and fire
-            // the debugbreak hook forever (the debugger conformance test caught
-            // exactly that). `op_override` carries the shadowed opcode for that
-            // one arm; every other opcode leaves it `None`.
-            let mut op: u8 = match op_override.take() {
-                Some(shadowed) => shadowed,
-                None => LUAU_INSN_OP!(*pc) as u8,
-            };
+            // C++ `VM_CONTINUE(op)` re-dispatches the opcode it *names* without
+            // refetching `*pc`; `LOP_BREAK` is the only instruction in the VM
+            // for which those differ.
+            if has_shadowed {
+                has_shadowed = false;
+            } else {
+                op = LUAU_INSN_OP!(*pc) as u8;
+            }
 
             // --- hot numeric fast path -------------------------------------------------
             // `LOP_FORNLOOP` gets its own dispatch site here. This is *not* a `match`:
@@ -4126,7 +4128,8 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                     // VM_CONTINUE(shadowed): `pc` still points at this
                     // LOP_BREAK, so the shadowed opcode has to be carried over.
-                    op_override = Some(shadowed);
+                    op = shadowed;
+                    has_shadowed = true;
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPXEQKNIL => {

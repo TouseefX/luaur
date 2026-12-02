@@ -266,3 +266,45 @@ A loop of *only* a comparison still measures 0.62x, so the compare-and-branch
 arms are genuinely slow, and `mandel` (0.66x) is built from them. Both remaining
 gaps (mandel's comparisons, fib's recursion) are per-instruction codegen in
 specific arms, not dispatch shape.
+
+## The absolute-table question, settled
+
+The reference dispatches through an **absolute** jump table (`mov (%r10,%rax,8),%rax;
+jmp *%rax`). The port's `match` over `LuauOpcode` — a `repr(u8)` enum — is
+lowered to a **relative** one:
+
+    movslq (%r10,%rax,4),%rax   ; sign-extended 32-bit offset
+    add    %r10,%rax            ; plus the table base
+    jmp    *%rax
+
+which is two dependent ALU operations per dispatched instruction that the C++
+does not have. This looked like the mechanism behind "the shared indirect
+dispatch is the bottleneck", so it was attacked three ways:
+
+1. **Bound the opcode** (`if op >= LOP__COUNT { unreachable }`) so LLVM knows the
+   index is a small integer. The table stayed relative. No change in the suite.
+2. **Take the enum out of the match** — match the raw `u8`, with each arm named
+   by a `const` bound to `LuauOpcode::<name> as u8` so the mapping stays
+   compiler-checked. The table *still* stayed relative, and the suite fell to
+   **0.883x** (fornum 1.00x -> 0.55x), because removing the enum also changed how
+   the arms themselves were laid out.
+3. (`repr(usize)` on the enum, so discriminants are pointer-sized, was considered
+   and rejected: the enum is `as u8`-cast in dozens of places across the bytecode
+   crate, so changing its width would silently truncate.)
+
+All reverted. The conclusion is that **the relative/absolute distinction is not
+what makes the port slower** — when the port was at its worst (0.765x) the
+per-instruction cost was at parity in latency-bound code, and the things that
+actually moved the number were PGO, interleaved measurement, `continue_op`, and
+`string.format`. The dispatch-shape hypothesis was the starting point of this
+work and it did not survive measurement.
+
+### Honest summary of where this leaves the port
+
+geomean **1.00x** against an `-O3 -flto` build of upstream Luau: eight of twelve
+programs faster, four slower, and the two significant losses (`mandel` 0.65x,
+`fib` 0.88x) are per-instruction codegen in specific arms — comparisons and
+recursion respectively — not dispatch.
+
+The original target was 1.4x-2.0x. That is not met, and nothing found in this
+work suggests the dispatch rewrite will close it.

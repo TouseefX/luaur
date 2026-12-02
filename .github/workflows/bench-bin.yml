@@ -59,7 +59,15 @@ jobs:
           PGO="$RUNNER_TEMP/pgo"
           rm -rf "$PGO"; mkdir -p "$PGO/raw"
           export PGO EXTRA
-          bash .github/scripts/pgo-build.sh
+          # Route the script's output into annotations: the job log is not
+          # readable from every environment that consumes these binaries, and
+          # llvm-profdata's message is the only thing that explains a failed merge.
+          bash .github/scripts/pgo-build.sh 2>&1 | while IFS= read -r line; do
+            case "$line" in
+              ::notice*) echo "$line" ;;
+              *) echo "::notice title=pgo-out::$(printf '%s' "$line" | tr '\n' ' ' | fold -s -w 800)" ;;
+            esac
+          done
 
       - name: Build with profile
         env:

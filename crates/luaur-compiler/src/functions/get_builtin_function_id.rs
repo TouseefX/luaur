@@ -224,6 +224,16 @@ pub fn get_builtin_function_id(builtin: &Builtin, options: &CompileOptions) -> i
         if builtin.method.operator_eq_c_char(c"unpack".as_ptr()) {
             return LBF_TABLE_UNPACK as i32;
         }
+        if FFlag::LuauCompileTableBuiltinsCreateClear.get()
+            && builtin.method.operator_eq_c_char(c"create".as_ptr())
+        {
+            return LBF_TABLE_CREATE as i32;
+        }
+        if FFlag::LuauCompileTableBuiltinsCreateClear.get()
+            && builtin.method.operator_eq_c_char(c"clear".as_ptr())
+        {
+            return LBF_TABLE_CLEAR as i32;
+        }
     }
 
     if builtin.object.operator_eq_c_char(c"buffer".as_ptr()) {

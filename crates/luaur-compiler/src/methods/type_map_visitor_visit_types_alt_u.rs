@@ -24,6 +24,8 @@ pub fn visit_ast_expr_call(this: &mut TypeMapVisitor<'_>, node: *mut AstExprCall
                 | LuauBuiltinFunction::LBF_RAWGET
                 | LuauBuiltinFunction::LBF_TABLE_INSERT
                 | LuauBuiltinFunction::LBF_TABLE_UNPACK
+                | LuauBuiltinFunction::LBF_TABLE_CREATE
+                | LuauBuiltinFunction::LBF_TABLE_CLEAR
                 | LuauBuiltinFunction::LBF_SELECT_VARARG
                 | LuauBuiltinFunction::LBF_GETMETATABLE
                 | LuauBuiltinFunction::LBF_SETMETATABLE

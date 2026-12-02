@@ -23,6 +23,11 @@ pub static luauF_table: [luau_FastFunction; 256] = {
     const I_STRING_SUB: usize = 45;
     const I_RAWEQUAL: usize = 51;
     const I_RAWLEN: usize = 58;
+    // Upstream appends new builtins at the end of `LuauBuiltinFunction` and at the
+    // matching position in `luauF_table`, "when adding builtins, add them above
+    // this line" — the 64 dummy entries after it keep older runtimes working.
+    const I_TABLE_CREATE: usize = 133;
+    const I_TABLE_CLEAR: usize = 134;
 
     let mut t: [luau_FastFunction; 256] = [Some(luau_f_missing); 256];
 
@@ -36,6 +41,9 @@ pub static luauF_table: [luau_FastFunction; 256] = {
     t[I_STRING_SUB] = Some(crate::functions::luau_f_fast::luau_f_sub);
     t[I_RAWEQUAL] = Some(crate::functions::luau_f_fast::luau_f_rawequal);
     t[I_RAWLEN] = Some(crate::functions::luau_f_fast::luau_f_rawlen);
+
+    t[I_TABLE_CREATE] = Some(crate::functions::luau_f_tablecreate::luau_f_tablecreate);
+    t[I_TABLE_CLEAR] = Some(crate::functions::luau_f_tableclear::luau_f_tableclear);
 
     t
 };

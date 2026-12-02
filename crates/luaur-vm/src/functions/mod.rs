@@ -703,6 +703,8 @@ pub mod luau_f_sinh;
 pub mod luau_f_sqrt;
 pub mod luau_f_sub;
 pub mod luau_f_tan;
+pub mod luau_f_tableclear;
+pub mod luau_f_tablecreate;
 pub mod luau_f_tanh;
 pub mod luau_f_tinsert;
 pub mod luau_f_tonumber;

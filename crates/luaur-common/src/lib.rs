@@ -339,6 +339,8 @@ pub mod FFlag {
     // Compiler/src/Builtins.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerBufferFastcalls);
     // Compiler/src/Builtins.cpp
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileTableBuiltinsCreateClear);
+    // Compiler/src/Builtins.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerFastcalls);
     // VM/src/lintlib.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerLibrary);

@@ -228,6 +228,18 @@ pub(crate) fn get_builtin_info(bfid: i32) -> BuiltinInfo {
             flags: 0,
         },
 
+        LuauBuiltinFunction::LBF_TABLE_CREATE => BuiltinInfo {
+            params: -1,
+            results: 1,
+            flags: 0,
+        },
+
+        LuauBuiltinFunction::LBF_TABLE_CLEAR => BuiltinInfo {
+            params: 1,
+            results: 0,
+            flags: 0,
+        },
+
         LuauBuiltinFunction::LBF_VECTOR => BuiltinInfo {
             params: -1,
             results: 1,

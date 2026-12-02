@@ -146,6 +146,10 @@ pub fn handle_builtin_effects(
             state.invalidate_heap();
             return; // table.insert does not modify result registers.
         }
+        LuauBuiltinFunction::LBF_TABLE_CLEAR => {
+            state.invalidate_heap();
+            return; // table.clear does not modify result registers.
+        }
         LuauBuiltinFunction::LBF_RAWSET => {
             state.invalidate_heap();
         }

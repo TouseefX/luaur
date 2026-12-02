@@ -185,6 +185,10 @@ pub enum LuauBuiltinFunction {
     // buffer.readinteger / buffer.writeinteger (int64_t)
     LBF_BUFFER_READINTEGER,
     LBF_BUFFER_WRITEINTEGER,
+
+    // table.create / table.clear (upstream 6d36d483)
+    LBF_TABLE_CREATE,
+    LBF_TABLE_CLEAR,
 }
 
 impl LuauBuiltinFunction {
@@ -321,4 +325,6 @@ impl LuauBuiltinFunction {
     pub const LBF_INTEGER_BSWAP: Self = Self::LBF_INTEGER_BSWAP;
     pub const LBF_BUFFER_READINTEGER: Self = Self::LBF_BUFFER_READINTEGER;
     pub const LBF_BUFFER_WRITEINTEGER: Self = Self::LBF_BUFFER_WRITEINTEGER;
+    pub const LBF_TABLE_CREATE: Self = Self::LBF_TABLE_CREATE;
+    pub const LBF_TABLE_CLEAR: Self = Self::LBF_TABLE_CLEAR;
 }

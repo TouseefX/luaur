@@ -70,17 +70,21 @@ jobs:
           PGO="$RUNNER_TEMP/pgo"
           rm -rf "$PGO"; mkdir -p "$PGO/raw"
           phase1_ok=0
+          echo "::notice title=pgo-step::1 instrumented build"
           if RUSTFLAGS="$EXTRA -Cprofile-generate=$PGO/raw" \
                cargo build --profile hyper --bin run_luau --locked > build.log 2>&1; then
+            echo "::notice title=pgo-step::2 training run"
             for prog in benchmarks/programs/*.lua; do
               LLVM_PROFILE_FILE="$PGO/raw/%p-%m.profraw" \
                 target/hyper/run_luau "$prog" > /dev/null 2>&1 || true
             done
             PROFDATA="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin/llvm-profdata"
             [ -x "$PROFDATA" ] || PROFDATA=llvm-profdata
+            echo "::notice title=pgo-step::3 merge ($(ls "$PGO"/raw/*.profraw 2>/dev/null | wc -l) files) using $PROFDATA"
             if ls "$PGO"/raw/*.profraw > /dev/null 2>&1 \
                && "$PROFDATA" merge -o "$PGO/merged.profdata" "$PGO"/raw/*.profraw \
                   >> build.log 2>&1; then
+              echo "::notice title=pgo-step::4 merged ok"
               # rustc errors (not warns) when profile data does not match, e.g. an
               # empty train profile from an instrumented binary that emitted nothing.
               # Keep it non-fatal: a partial profile still beats none.

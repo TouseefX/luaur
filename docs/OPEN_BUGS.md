@@ -93,3 +93,60 @@ Also pre-existing: several conformance tests (`conformance_basic`,
 2-core/3 GB sandbox. They pass in CI, which suggests the debug frames are
 simply too large for the default 2 MB test-thread stack on this box; do not
 read that as a regression.
+
+## 3. Any script that *prints a true boolean* kills the conformance harness
+
+Found while minimising bug 1. This is **not** a codegen bug and **not** a VM
+bug — it is the conformance harness's own plumbing. Pre-existing on
+`b2e46717`; it reproduces on a pristine tree with codegen off.
+
+**Minimal reproducers, under `runConformance`:**
+
+```lua
+print(true)      -- stack overflow
+print(1 == 1)    -- stack overflow
+print(false)     -- fine
+print(1 == 2)    -- fine
+print("x")       -- fine
+if 5 == 5 then print("t") end   -- fine (comparison used as a branch, not a value)
+```
+
+**What has been ruled out**, each measured:
+
+* *Compiler*: `luaur-compile text` for `print(5 == 5)` emits exactly what
+  the C++ `luau-compile` emits — `GETIMPORT / LOADB R1 1 / CALL`. Bytecode is
+  identical, so this is not a miscompile.
+* *VM*: `run_luau` (the interpreter runner, which uses the real `print`)
+  executes `print(5 == 5)` and prints `true` correctly. C++ agrees both
+  interpreted and with `--codegen`.
+* *Codegen*: forcing `CODEGEN = true` and forcing it `false` produces the
+  identical failure, and the pristine tree fails the same way, so nothing in
+  the 745 work or the code-gen path is implicated.
+
+**Where it actually is.** The harness replaces `print` with `lua_silence`,
+and registers it like this (`run_conformance.rs`):
+
+```rust
+funcs.push(LuaLReg {
+    name: c"print".as_ptr(),
+    func: Some(core::mem::transmute(
+        lua_silence as fn(*mut core::ffi::c_void) -> c_int,
+    )),
+});
+```
+
+`lua_silence` is a **safe** Rust function cast straight to a C function
+pointer. Most tests never print at all, so it is never called; anything that
+does print reaches it. The harness also touches the arguments in ways the
+plain runner does not (`collectgarbage`, the `loadstring` shim, the
+sandbox/sandboxthread ordering, then the `results: N` bookkeeping).
+
+That combination is the remaining suspect: either the `transmute` to an
+`extern "C"`-shaped callback (which must not unwind — a panic crossing it is
+UB and shows up exactly as a stack overflow) or the argument handling around
+it. **This needs the harness function audited against
+`tests/Conformance.test.cpp`, not the VM.**
+
+Practical impact: it is what makes `conformance_attrib` un-passable locally
+and in CI, and it will bite any test that prints. It is worth fixing first —
+it is far smaller than bug 1 and blocks validating it.

@@ -98,59 +98,87 @@ Also pre-existing: several conformance tests (`conformance_basic`,
 simply too large for the default 2 MB test-thread stack on this box; do not
 read that as a regression.
 
-## 3. Any script that *prints a true boolean* kills the conformance harness
+## 3. A64 instruction lowering aborts on a trivial function (every conformance test, every target)
 
-Found while minimising bug 1. This is **not** a codegen bug and **not** a VM
-bug — it is the conformance harness's own plumbing. Pre-existing on
-`b2e46717`; it reproduces on a pristine tree with codegen off.
+**This is the `conformance_attrib` failure.** It is the only real bug in the
+chain; everything earlier suspected (codegen const-prop, the VM, the compiler,
+`wrapping_mul`) was a red herring produced by mis-reading a *harness contract
+violation* of mine as a program bug. See "How it was mis-diagnosed" below so it
+is not repeated.
 
-**Minimal reproducers, under `runConformance`:**
+### The bug
+
+`getAssembly(target = A64)` on x86_64 aborts while lowering. Reproduced with
+the smallest possible program:
 
 ```lua
-print(true)      -- stack overflow
-print(1 == 1)    -- stack overflow
-print(false)     -- fine
-print(1 == 2)    -- fine
-print("x")       -- fine
-if 5 == 5 then print("t") end   -- fine (comparison used as a branch, not a value)
+print(true)
+return ('OK')
 ```
 
-**What has been ruled out**, each measured:
+Minimising from `attrib.luau` (106 lines) landed on `print((nil or 5) == 5)`,
+then `print(5 == 5)`, then `print(true)` — the shape only matters insofar as it
+produces the lowering sequence below.
 
-* *Compiler*: `luaur-compile text` for `print(5 == 5)` emits exactly what
-  the C++ `luau-compile` emits — `GETIMPORT / LOADB R1 1 / CALL`. Bytecode is
-  identical, so this is not a miscompile.
-* *VM*: `run_luau` (the interpreter runner, which uses the real `print`)
-  executes `print(5 == 5)` and prints `true` correctly. C++ agrees both
-  interpreted and with `--codegen`.
-* *Codegen*: forcing `CODEGEN = true` and forcing it `false` produces the
-  identical failure, and the pristine tree fails the same way, so nothing in
-  the 745 work or the code-gen path is implicated.
+**Ruled out by measurement, in this order:**
 
-**Where it actually is.** The harness replaces `print` with `lua_silence`,
-and registers it like this (`run_conformance.rs`):
+| Hypothesis | How it was killed |
+| --- | --- |
+| Compiler miscompiles constants | `luaur-compile text` bytecode for `print(5 == 5)` is *identical* to C++ `luau-compile`: `GETIMPORT / LOADB R1 1 / CALL` |
+| VM executes `LOADB`/`JUMPIFEQ` wrongly | `run_luau` prints `true` correctly; C++ agrees interpreted and `--codegen` |
+| Codegen const-prop `wrapping_mul` | Fails identically with codegen forced **off**, and on a pristine tree |
+| Harness `print`/`lua_silence` plumbing | With A64 lowering skipped, `print(true)` **passes** and `SILENCE CALLED` is reached |
+| `index2addr` negative-index arithmetic | Prints slots, matches C++ `L->top + idx` exactly on all real calls |
 
-```rust
-funcs.push(LuaLReg {
-    name: c"print".as_ptr(),
-    func: Some(core::mem::transmute(
-        lua_silence as fn(*mut core::ffi::c_void) -> c_int,
-    )),
-});
-```
+**Narrowed to:** `lower_function_a_64` → final phase
+`lower_ir_a_64_...` → `IrLoweringA64::ir_lowering_a_64_lower_inst`.
 
-`lua_silence` is a **safe** Rust function cast straight to a C function
-pointer. Most tests never print at all, so it is never called; anything that
-does print reaches it. The harness also touches the arguments in ways the
-plain runner does not (`collectgarbage`, the `loadstring` shim, the
-sandbox/sandboxthread ordering, then the `results: N` bookkeeping).
+Phases `kill_unused_blocks`, `compute_cfg_info`,
+`const_prop_in_block_chains`, `mark_dead_stores`,
+`compute_cfg_block_edges`, `get_sorted_block_order` and
+`update_last_use_locations` all complete. The function being lowered is
+**1 block, 12 instructions**. Instruction lowering reaches
+`idx=3 cmd=STORE_INT` and then aborts.
 
-That combination is the remaining suspect: either the `transmute` to an
-`extern "C"`-shaped callback (which must not unwind — a panic crossing it is
-UB and shows up exactly as a stack overflow) or the argument handling around
-it. **This needs the harness function audited against
-`tests/Conformance.test.cpp`, not the VM.**
+**Reached by the current run:** `STORE_INT` (which is textually faithful to
+C++ `case IrCmd::STORE_INT`), `temp_addr`, `temp_int`, `reg_op`, `str`,
+`place_a`, `place`, `commit`, `extend`, and the `AssemblyBuilderA64`
+constructor. `place_a`'s `reg`/`imm`/`pre`/`post` encoding is *identical* to
+745's `AssemblyBuilderA64::placeA` (verified line by line against
+`release/745`, which differs from master here — check 745, not master, when
+comparing assembler code).
 
-Practical impact: it is what makes `conformance_attrib` un-passable locally
-and in CI, and it will bite any test that prints. It is worth fixing first —
-it is far smaller than bug 1 and blocks validating it.
+**Also verified:** `place` never writes outside `code[..]` (explicit bounds
+probe, no hit); the only `Vec::resize` on `code` is in `extend`, which
+re-derives `code_pos`/`code_end` from the vector data pointer immediately.
+That reallocation pattern is still fragile and worth converting to indices,
+but it is not this abort.
+
+**Next step:** the abort is a nested `assert!`, and `LUAU_DEBUGBREAK!` raises
+`SIGTRAP` so no Rust backtrace is available. Instrument by *adding*
+`eprintln!` at the head of each remaining callee in `lower_inst`'s
+`STORE_INT` path rather than by depth guards — three separate depth guards
+(`reg_op`, `lower_inst`, `translate_inst`) all stayed cold, and a
+`backtrace::force_capture` inside the failing frame did not print, which is
+itself a clue that the abort happens **outside** the frame the guards were
+placed in.
+
+### How it was mis-diagnosed (do not repeat)
+
+The conformance harness contract is: **a test must `return 'OK'`.** My first
+minimal reproducers (`print(true)`, `print(1==1)`) omitted it, so after the
+script succeeded the harness called `lua_isstring(L, -1)` on an *empty* stack
+and hit `api_check` in `index2addr`. That is my test's fault; C++'s
+`Conformance.test.cpp` has exactly the same `REQUIRE(lua_isstring(L, -1))`
+and would fail the same way. Three turns were spent treating that assert as
+the bug. Always append `return ('OK')`.
+
+A second false trail: `output_binary` is `false` in the port's harness and
+`true` upstream. It makes no observable difference here (both still abort) and
+was left alone; it should still be aligned to upstream eventually.
+
+Consequence worth stating plainly: **`luau_codegen_supported()` returning
+`false` was masking this.** The pass was dead code on x86_64 before `b2e46717`.
+Also note `getAssembly(A64)` on x86_64 is an *upstream-supported* path — test
+suite "lowering on both platforms" — so making it work is required, not
+optional.

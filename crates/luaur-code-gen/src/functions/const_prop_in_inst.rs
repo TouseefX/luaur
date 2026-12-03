@@ -1694,6 +1694,58 @@ pub fn const_prop_in_inst(
                 state.try_num_to_index_cache.push(index);
             }
         }
+        // `NEW_USERDATA` / `CHECK_USERDATA_TAG` were missing from this switch.
+        // The cache they feed (`state.useradata_tag_cache`) is declared and
+        // invalidated but was never populated or consulted, so every repeated
+        // userdata tag guard survived instead of being deduplicated — that is
+        // what the `*_custom_userdata_*` and `vector_shuffle_from_composite_*`
+        // lowering tests were seeing in their expected IR.
+        IrCmd::NEW_USERDATA => {
+            if (state.useradata_tag_cache.len() as i32)
+                < luaur_common::FInt::LuauCodeGenReuseUdataTagLimit.get()
+            {
+                state.useradata_tag_cache.push(index);
+            }
+        }
+        IrCmd::CHECK_USERDATA_TAG => {
+            let mut curr = inst.clone();
+
+            for prev_idx in state.useradata_tag_cache.iter().copied() {
+                let mut prev = function.instructions[prev_idx as usize].clone();
+
+                if prev.cmd == IrCmd::CHECK_USERDATA_TAG {
+                    if op_a(&mut prev) != op_a(&mut curr)
+                        || op_b(prev.clone()) != op_b(curr.clone())
+                    {
+                        continue;
+                    }
+                } else if prev.cmd == IrCmd::NEW_USERDATA {
+                    // The cache can also point to a `NEW_USERDATA`; a guard on
+                    // the value it produced is redundant by construction.
+                    let curr_ptr = op_a(&mut curr);
+                    if curr_ptr.kind() != IrOpKind::Inst
+                        || prev_idx != curr_ptr.index()
+                        || op_b(prev.clone()) != op_b(curr.clone())
+                    {
+                        continue;
+                    }
+                }
+
+                if luaur_common::FFlag::DebugLuauAbortingChecks.get() {
+                    let replacement = build.undef();
+                    replace_ir_function_ir_op_ir_op(function, &mut inst.ops[2], replacement);
+                } else {
+                    crate::functions::kill_ir_utils::kill_ir_function_ir_inst(function, inst);
+                }
+                return;
+            }
+
+            if (state.useradata_tag_cache.len() as i32)
+                < luaur_common::FInt::LuauCodeGenReuseUdataTagLimit.get()
+            {
+                state.useradata_tag_cache.push(index);
+            }
+        }
         IrCmd::CHECK_SLOT_MATCH => {
             for el in &mut state.check_slot_match_cache {
                 let mut prev = function.instructions[el.pointer as usize].clone();

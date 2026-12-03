@@ -101,6 +101,42 @@ pub fn translate_inst_namecall(build: &mut IrBuilder, pc: *const Instruction, pc
         let exit = build.vm_exit(pcpos as u32);
         build.load_and_check_tag(reg_rb, lua_Type::LUA_TUSERDATA as u8, exit);
 
+        // C++ consults the host `userdataNamecall` hook before emitting the
+        // generic `FALLBACK_NAMECALL`; the port skipped it, so `v:Dot(...)`-style
+        // userdata method calls never inlined.
+        let userdata_namecall = unsafe { (*build.host_hooks).userdata_namecall };
+        if let Some(userdata_namecall) = userdata_namecall {
+            let call = unsafe { *pc.add(2) };
+            let call_op = LuauOpcode::from(LUAU_INSN_OP(call) as u8);
+            CODEGEN_ASSERT!(call_op == LuauOpcode::LOP_CALL || call_op == LuauOpcode::LOP_CALLFB);
+
+            let callra = LUAU_INSN_A(call) as i32;
+            let nparams = LUAU_INSN_B(call) as i32 - 1;
+            let nresults = LUAU_INSN_C(call) as i32 - 1;
+
+            let proto_k = unsafe { (*build.function.proto).k.add(aux as usize) };
+            let ts = unsafe { tsvalue!(proto_k) };
+            let field = unsafe { getstr(ts) };
+            let len = unsafe { (*(ts as *const TStringHeader)).len } as usize;
+
+            let handled = unsafe {
+                userdata_namecall(
+                    build as *mut IrBuilder,
+                    bc_types.a,
+                    field,
+                    len,
+                    callra,
+                    rb as i32,
+                    nparams,
+                    nresults,
+                    pcpos,
+                )
+            };
+            if handled {
+                return true;
+            }
+        }
+
         let pcpos_op = build.const_uint(pcpos as u32);
         let reg_ra = build.vm_reg(ra);
         let reg_rb = build.vm_reg(rb);

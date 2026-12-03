@@ -1,6 +1,7 @@
 use crate::enums::ir_cmd::IrCmd;
 use crate::functions::get_initialized_fallback::get_initialized_fallback;
 use crate::functions::is_userdata_bytecode_type::is_userdata_bytecode_type;
+use crate::functions::tm_to_host_metamethod::tm_to_host_metamethod;
 use crate::records::fallback_stream_scope::FallbackStreamScope;
 use crate::records::ir_builder::IrBuilder;
 use crate::type_aliases::instruction_ir_translation::Instruction;
@@ -33,6 +34,29 @@ pub fn translate_inst_minus(build: &mut IrBuilder, pc: *const Instruction, pcpos
     }
 
     if is_userdata_bytecode_type(bc_types.a) {
+        // C++ calls the host metamethod hook before falling back to
+        // `DO_ARITH`; without it a userdata unary minus was always generic.
+        let host_hooks = unsafe { &*build.host_hooks };
+        if let Some(userdata_metamethod) = host_hooks.userdata_metamethod {
+            let reg_rb = build.vm_reg(rb);
+            let method = tm_to_host_metamethod(TMS::TM_UNM as i32);
+            let handled = unsafe {
+                userdata_metamethod(
+                    build as *mut IrBuilder,
+                    bc_types.a,
+                    bc_types.b,
+                    ra as i32,
+                    reg_rb,
+                    crate::records::ir_op::IrOp::ir_op(),
+                    method,
+                    pcpos,
+                )
+            };
+            if handled {
+                return;
+            }
+        }
+
         let savedpc_arg = build.const_uint((pcpos + 1) as u32);
         build.inst_ir_cmd_ir_op(IrCmd::SET_SAVEDPC, savedpc_arg);
         let reg_ra = build.vm_reg(ra);

@@ -4,6 +4,7 @@ use crate::enums::ir_op_kind::IrOpKind::*;
 use crate::functions::get_initialized_fallback::get_initialized_fallback;
 use crate::functions::is_userdata_bytecode_type::is_userdata_bytecode_type;
 use crate::functions::load_double_or_constant::load_double_or_constant;
+use crate::functions::tm_to_host_metamethod::tm_to_host_metamethod;
 use crate::functions::translate_binary_numeric_fallback_if_required::translate_binary_numeric_fallback_if_required;
 use crate::macros::codegen_assert::CODEGEN_ASSERT;
 use crate::records::bytecode_types::BytecodeTypes;
@@ -175,6 +176,30 @@ pub fn translate_inst_binary_numeric(
     }
 
     if is_userdata_bytecode_type(bc_types.a) || is_userdata_bytecode_type(bc_types.b) {
+        // C++ hands userdata arithmetic to the host before falling back to
+        // `DO_ARITH`; when the hook claims the operation it emits the whole
+        // sequence itself. The port was missing this call entirely, so every
+        // userdata `+ - * / //` degraded to a generic `DO_ARITH`.
+        let host_hooks = unsafe { &*build.host_hooks };
+        if let Some(userdata_metamethod) = host_hooks.userdata_metamethod {
+            let method = tm_to_host_metamethod(tm as i32);
+            let handled = unsafe {
+                userdata_metamethod(
+                    build as *mut IrBuilder,
+                    bc_types.a,
+                    bc_types.b,
+                    ra,
+                    opb,
+                    opc,
+                    method,
+                    pcpos,
+                )
+            };
+            if handled {
+                return;
+            }
+        }
+
         let savedpc = build.const_uint((pcpos + 1) as u32);
         build.inst_ir_cmd_ir_op(IrCmd::SET_SAVEDPC, savedpc);
         let reg_ra = build.vm_reg(ra as u8);

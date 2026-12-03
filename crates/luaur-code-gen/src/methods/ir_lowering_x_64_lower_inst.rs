@@ -1759,10 +1759,13 @@ impl IrLoweringX64 {
                         owner: &mut self.regs,
                         reg: RegisterX64::noreg,
                     };
-                    optLhsTmp.alloc(SizeX64::dword);
                     let mut lhs = RegisterX64::noreg;
 
                     if (*get_op_mut(inst, (((0) as u32) as u32))).kind() == IrOpKind::Constant {
+                        // C++ allocates `optLhsTmp` exactly once, here, with
+                        // `SizeX64::xmmword`. A stray `alloc(SizeX64::dword)` used to
+                        // precede this, which made `ScopedRegX64::alloc`'s
+                        // `reg == noreg` assertion fire on the second call.
                         optLhsTmp.alloc(SizeX64::xmmword);
 
                         (*self.build).vmovsd_operand_x_64_operand_x_64(

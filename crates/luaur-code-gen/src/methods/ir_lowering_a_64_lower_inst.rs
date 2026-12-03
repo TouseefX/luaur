@@ -5503,11 +5503,15 @@ impl IrLoweringA64 {
                             inst.reg_a64 =
                                 self.regs
                                     .alloc_reuse(KindA64::w, index, &[(*get_op_mut(inst, 0))]);
+                            // C++: `uint8_t((32 - unsigned(intOp(OP_B(inst)))) & 31)`.
+                            // The subtraction is performed in `unsigned`, so it wraps
+                            // for a rotate amount above 32; a plain `32u - n` panics in
+                            // a debug build instead.
                             (*self.build).ror(
                                 inst.reg_a64,
                                 self.reg_op((*get_op_mut(inst, 0))),
-                                (((32 - ((self.int_op((*get_op_mut(inst, 1)))) as u32)) & 31)
-                                    as u8),
+                                ((32u32.wrapping_sub(self.int_op((*get_op_mut(inst, 1))) as u32))
+                                    & 31) as u8,
                             );
                         } else {
                             inst.reg_a64 =

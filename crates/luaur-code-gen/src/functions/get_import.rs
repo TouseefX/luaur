@@ -13,6 +13,6 @@ pub unsafe fn get_import(L: *mut lua_State, res: StkId, id: u32, pc: u32) {
 }
 
 #[export_name = "luaur_getImport"]
-pub unsafe extern "C" fn getImport(L: *mut lua_State, res: StkId, id: u32, pc: u32) {
+pub unsafe extern "C-unwind" fn getImport(L: *mut lua_State, res: StkId, id: u32, pc: u32) {
     get_import(L, res, id, pc);
 }

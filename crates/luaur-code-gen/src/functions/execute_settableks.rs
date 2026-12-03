@@ -129,7 +129,7 @@ pub unsafe fn execute_settableks(
 }
 
 #[export_name = "luaur_executeSETTABLEKS"]
-pub unsafe extern "C" fn executeSETTABLEKS(
+pub unsafe extern "C-unwind" fn executeSETTABLEKS(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

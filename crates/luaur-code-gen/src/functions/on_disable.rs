@@ -61,6 +61,6 @@ pub unsafe fn on_disable(L: *mut lua_State, proto: *mut Proto) {
 }
 
 #[export_name = "luaur_on_disable"]
-pub unsafe extern "C" fn on_disable_export(L: *mut lua_State, proto: *mut Proto) {
+pub unsafe extern "C-unwind" fn on_disable_export(L: *mut lua_State, proto: *mut Proto) {
     on_disable(L, proto);
 }

@@ -114,7 +114,7 @@ pub unsafe fn lua_v_gettable(
 }
 
 #[export_name = "luaur_luaV_gettable"]
-pub unsafe extern "C" fn lua_v_gettable_export(
+pub unsafe extern "C-unwind" fn lua_v_gettable_export(
     L: *mut lua_State,
     t: *const TValue,
     key: *mut TValue,

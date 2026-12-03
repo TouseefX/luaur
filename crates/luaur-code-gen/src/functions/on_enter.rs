@@ -34,7 +34,7 @@ pub fn on_enter(
 }
 
 #[export_name = "luaur_on_enter"]
-pub unsafe extern "C" fn on_enter_export(
+pub unsafe extern "C-unwind" fn on_enter_export(
     l: *mut crate::type_aliases::lua_state::lua_State,
     proto: *mut luaur_vm::records::proto::Proto,
 ) -> core::ffi::c_int {

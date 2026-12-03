@@ -213,7 +213,7 @@ pub unsafe fn lua_v_doarithimpl(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_ADD"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_add(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_add(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,
@@ -223,7 +223,7 @@ pub unsafe extern "C" fn lua_v_doarithimpl_tm_add(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_SUB"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_sub(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_sub(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,
@@ -233,7 +233,7 @@ pub unsafe extern "C" fn lua_v_doarithimpl_tm_sub(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_MUL"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_mul(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_mul(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,
@@ -243,7 +243,7 @@ pub unsafe extern "C" fn lua_v_doarithimpl_tm_mul(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_DIV"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_div(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_div(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,
@@ -253,7 +253,7 @@ pub unsafe extern "C" fn lua_v_doarithimpl_tm_div(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_IDIV"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_idiv(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_idiv(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn lua_v_doarithimpl_tm_idiv(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_MOD"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_mod(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_mod(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,
@@ -273,7 +273,7 @@ pub unsafe extern "C" fn lua_v_doarithimpl_tm_mod(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_POW"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_pow(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_pow(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,
@@ -283,7 +283,7 @@ pub unsafe extern "C" fn lua_v_doarithimpl_tm_pow(
 }
 
 #[export_name = "luaur_luaV_doarithimpl_TM_UNM"]
-pub unsafe extern "C" fn lua_v_doarithimpl_tm_unm(
+pub unsafe extern "C-unwind" fn lua_v_doarithimpl_tm_unm(
     L: *mut lua_State,
     ra: StkId,
     rb: *const TValue,

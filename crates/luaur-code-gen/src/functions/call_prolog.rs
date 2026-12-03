@@ -65,7 +65,7 @@ unsafe fn incr_ci_local(L: *mut lua_State) -> *mut CallInfo {
 }
 
 #[export_name = "luaur_callProlog"]
-pub unsafe extern "C" fn callProlog(
+pub unsafe extern "C-unwind" fn callProlog(
     L: *mut lua_State,
     ra: *mut TValue,
     argtop: StkId,

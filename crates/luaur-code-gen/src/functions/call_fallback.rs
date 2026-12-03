@@ -144,7 +144,7 @@ unsafe fn incr_ci_local(L: *mut lua_State) -> *mut CallInfo {
 }
 
 #[export_name = "luaur_callFallback"]
-pub unsafe extern "C" fn callFallback(
+pub unsafe extern "C-unwind" fn callFallback(
     L: *mut lua_State,
     ra: StkId,
     argtop: StkId,

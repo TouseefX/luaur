@@ -1,0 +1,68 @@
+# Open bugs found but not yet fixed
+
+Recorded so the diagnosis is not repeated. Both were found while porting
+release/745 and are **pre-existing on `b2e46717`** — neither is caused by the
+745 work.
+
+## 1. Codegen const-prop: `INT_MAX` sentinel produces a bogus array address
+
+**Symptom.** `tests/conformance/attrib.luau` panics in a debug build at
+`const_prop_state_get_combined_array_load_offset_op.rs`:
+
+```
+attempt to multiply with overflow
+```
+
+Triggered by `a[-2^31] = 12` (line 92 of `attrib.luau`). Under CI this does
+not fire because the conformance **test harness never enables codegen**
+(`run_conformance::CODEGEN` is a `static mut` only set by the `main` binary's
+`--codegen`); the unit tests run interpreted. It is reachable as soon as
+codegen is turned on — reproduced locally with a throwaway `[[test]]` that
+sets `CODEGEN = true` before calling `runConformance`.
+
+**Root cause, traced end to end.**
+
+1. `translate_inst_set_table` / `translate_inst_get_table` mirror upstream and
+   emit `TRY_NUM_TO_INDEX` → `SUB_INT(index, 1)` → `CHECK_ARRAY_SIZE`.
+2. `TRY_NUM_TO_INDEX` lowers to `vcvttsd2si`, whose out-of-range/NaN result is
+   the sentinel `0x80000000` (`INT_MIN`) — correct, because upstream relies on
+   the *size check* to reject it.
+3. For a table **write**, `SUB_INT` of 1 against that direct result wraps:
+   `INT_MIN - 1 == INT_MAX`. Const-prop then sees a *positive* bound that looks
+   in-range, and folds `INT_MAX * sizeof(TValue)`.
+4. C++ never sees this: signed overflow is UB there and evaluates saturated on
+   the reference build, and its assertions (`CODEGEN_ASSERT(loadOffset == 0)`,
+   `intOp(writeOffsetOp) == 0`) are compiled out in release so it silently
+   proceeds down a path the port asserts on.
+
+**Partial fix that was tried and reverted.** Guarding the constant-offset fold
+with a range check (`0..=i32::MAX / sizeof(TValue)`) in both
+`getCombinedArrayLoadOffsetOp` and `forwardTableStoreToLoad` removes the
+overflow, but then the *next* invariant breaks: `OPT_OP_D` on a 3-operand
+`STORE_TVALUE` yields `kind == None`, which the port's `CODEGEN_ASSERT`
+rejects. Making those paths tolerant got as far as compiling and running, then
+hit unbounded recursion inside const-prop and a stack overflow — strictly
+worse than the clean panic. Reverted; the tree is back to the panic.
+
+**What a correct fix needs.** Decide, against upstream semantics, what
+`forwardTableStoreToLoad`/`invalidateTableStoreLocation` should do when
+`writeOffsetOp.kind() == None` (upstream only reaches there with a constant
+because of an invariant the port does not yet maintain), and make the
+`GET_SLOT_NODE_ADDR`/`GET_ARR_ADDR` cache bookkeeping consistent with it.
+This wants a runnable C++ oracle with assertions enabled
+(`make config=debug` + `--codegen`) to compare IR dumps, which the reference
+build here does not provide.
+
+## 2. `conformance_attrib` hangs in release builds
+
+Separately from (1): with no codegen enabled, `conformance_attrib` **never
+finishes** in a `--profile hyper` (release) build — it is still running after
+60 s and is the only test that does this. Debug builds panic in codegen
+instead (bug 1). The pristine tree at `b2e46717` behaves identically, so this
+predates the 745 work.
+
+Also pre-existing: several conformance tests (`conformance_basic`,
+`conformance_bitwise`, …) stack-overflow when run in a **debug** build on a
+2-core/3 GB sandbox. They pass in CI, which suggests the debug frames are
+simply too large for the default 2 MB test-thread stack on this box; do not
+read that as a regression.

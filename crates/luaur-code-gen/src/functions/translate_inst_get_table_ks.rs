@@ -134,6 +134,37 @@ pub fn translate_inst_get_table_ks(build: &mut IrBuilder, pc: *const Instruction
         let exit = build.vm_exit(pcpos as u32);
         build.inst_ir_cmd_ir_op_ir_op_ir_op(IrCmd::CHECK_TAG, tb, userdata_tag, exit);
 
+        // Upstream gives the host a chance to lower the access itself before
+        // falling back to the VM. Without this the hook only shaped the bytecode
+        // type analysis, so every custom-userdata field read (position.X etc.)
+        // stayed a FALLBACK_GETTABLEKS call into the interpreter.
+        let proto = build.function.proto;
+        let k = unsafe { (*proto).k };
+        let aux_idx = aux as usize;
+        let val = unsafe { (*k.add(aux_idx)).value };
+        let gc = unsafe { val.gc };
+        let ts = unsafe { gco2ts!(gc) as *const _ as *const TString };
+        let field = unsafe { getstr(ts) };
+        let len = unsafe { (*(ts as *const TStringHeader)).len };
+
+        let host_hooks = unsafe { &*build.host_hooks };
+        if let Some(userdata_access) = host_hooks.userdata_access {
+            let handled = unsafe {
+                userdata_access(
+                    build as *mut IrBuilder,
+                    bc_types.a,
+                    field,
+                    len as usize,
+                    ra as i32,
+                    rb as i32,
+                    pcpos,
+                )
+            };
+            if handled {
+                return;
+            }
+        }
+
         let pcpos_op = build.const_uint(pcpos as u32);
         let reg_ra = build.vm_reg(ra);
         let reg_rb = build.vm_reg(rb);

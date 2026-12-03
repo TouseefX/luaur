@@ -46,26 +46,35 @@ impl crate::records::shared_code_gen_context::SharedCodeGenContext {
         allocation_callback: *mut AllocationCallback,
         allocation_callback_context: *mut c_void,
     ) {
-        let mut base = BaseCodeGenContext::base_code_gen_context_base_code_gen_context(
-            block_size,
-            max_total_size,
-            allocation_callback,
-            allocation_callback_context,
-        );
-        base.try_bind_existing_module_fn = Some(shared_try_bind_existing_module_shim);
-        base.bind_module_fn = Some(shared_bind_module_shim);
-
-        let mut shared_allocator = SharedCodeAllocator::default();
-        shared_allocator.shared_code_allocator_code_allocator(&mut base.code_allocator);
-
+        // `sharedAllocator` keeps a raw `CodeAllocator*`, so the base context must
+        // be in its final location before that pointer is taken. Building it as a
+        // local and moving it into `self` afterwards leaves the allocator pointing
+        // at a dead stack frame: the first compilation works and every later one
+        // reads a garbage `block_size`. Upstream constructs the base subobject in
+        // place and binds `sharedAllocator{&codeAllocator}` to the real member, so
+        // do the same by writing each field where it lives. `addr_of_mut!` keeps
+        // this from forming a temporary (a plain `&mut` would, because the
+        // initialiser takes `*mut CodeAllocator`).
         unsafe {
+            let base = core::ptr::addr_of_mut!((*self).base);
             core::ptr::write(
-                self,
-                SharedCodeGenContext {
-                    base,
-                    shared_allocator,
-                },
+                base,
+                BaseCodeGenContext::base_code_gen_context_base_code_gen_context(
+                    block_size,
+                    max_total_size,
+                    allocation_callback,
+                    allocation_callback_context,
+                ),
             );
+            (*base).try_bind_existing_module_fn = Some(shared_try_bind_existing_module_shim);
+            (*base).bind_module_fn = Some(shared_bind_module_shim);
+
+            let mut shared_allocator = SharedCodeAllocator::default();
+            shared_allocator.shared_code_allocator_code_allocator(core::ptr::addr_of_mut!(
+                (*base).code_allocator
+            ));
+
+            core::ptr::addr_of_mut!((*self).shared_allocator).write(shared_allocator);
         }
     }
 }

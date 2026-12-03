@@ -13,12 +13,22 @@ release/745 and are **pre-existing on `b2e46717`** — neither is caused by the
 attempt to multiply with overflow
 ```
 
-Triggered by `a[-2^31] = 12` (line 92 of `attrib.luau`). Under CI this does
-not fire because the conformance **test harness never enables codegen**
-(`run_conformance::CODEGEN` is a `static mut` only set by the `main` binary's
-`--codegen`); the unit tests run interpreted. It is reachable as soon as
-codegen is turned on — reproduced locally with a throwaway `[[test]]` that
-sets `CODEGEN = true` before calling `runConformance`.
+Triggered by `a[-2^31] = 12` (line 92 of `attrib.luau`).
+
+This is **live in CI**: `Test — ubuntu-latest` fails with
+
+```
+attempt to multiply with overflow
+thread 'tests::conformance_attrib::conformance_attrib' panicked at
+  crates/luaur-code-gen/src/methods/const_prop_state_get_combined_array_load_offset_op.rs:24:37
+FAIL [0.063s] (311/5718) luaur-conformance tests::conformance_attrib::conformance_attrib
+```
+
+Note it is a *debug-build* arithmetic check (`attempt to multiply with
+overflow` is inserted by `debug-assertions`, and `cargo nextest` in CI runs
+the debug profile). It is also reproducible directly with a throwaway
+`[[test]]` that sets `CODEGEN = true` before calling `runConformance`, which
+is how the trace below was obtained.
 
 **Root cause, traced end to end.**
 

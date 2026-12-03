@@ -285,6 +285,7 @@ pub mod mark_dead_stores_in_block_chains;
 pub mod mark_dead_stores_in_inst;
 pub mod new_userdata;
 pub mod on_close_state;
+pub mod on_close_state_standalone;
 pub mod on_destroy_function;
 pub mod on_disable;
 pub mod on_enter;

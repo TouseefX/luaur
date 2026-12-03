@@ -29,9 +29,13 @@ impl ConstPropState {
                 if op_b_inst.kind() == IrOpKind::Constant {
                     // C++ multiplies `int` operands; signed overflow is UB there
                     // and wraps in release. Wrap explicitly for debug/release parity.
-                    let array_addr_offset = function.int_op(op_b_inst).wrapping_mul(
-                        core::mem::size_of::<luaur_vm::records::lua_t_value::TValue>() as i32,
-                    );
+                    let array_addr_offset =
+                        function
+                            .int_op(op_b_inst)
+                            .wrapping_mul(
+                                core::mem::size_of::<luaur_vm::records::lua_t_value::TValue>()
+                                    as i32,
+                            );
 
                     if array_addr_offset != 0 || load_offset == 0 {
                         CODEGEN_ASSERT!(load_offset == 0);

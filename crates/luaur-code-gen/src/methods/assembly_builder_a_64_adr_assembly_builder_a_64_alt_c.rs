@@ -14,7 +14,11 @@ impl AssemblyBuilderA64 {
             writef_32(p, value);
         }
 
-        self.place_adr_c_char_register_a_64_u8(core::ptr::null(), dst, 0b10000);
+        // C++ routes this through `patchDataRef`, which emits
+        // `placeADR("adr", dst, ...)`. This used to pass a null name, which
+        // `log_c_char_register_a_64` feeds to `CStr::from_ptr` and crashed
+        // whenever assembly logging was enabled.
+        self.place_adr_c_char_register_a_64_u8(c"adr".as_ptr(), dst, 0b10000);
 
         let data_size = self.data.len();
         let data_words = (data_size - pos) / 4;

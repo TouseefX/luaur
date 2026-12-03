@@ -532,3 +532,43 @@ on `fib` and `nbody`, and the absolute suite score sits around 0.93-0.96x
 where CI reports 1.010x. Differences below roughly 5% are invisible there, so
 changes of that size have to be decided from the generated code (as the
 `cmove` vs `jne` question above was) rather than from a wall-clock run.
+
+## release/745 `string.gsub` / `string.split` fast paths (`ff7482f3`)
+
+Upstream release/745 adds literal-pattern fast paths to both functions
+(`#2981`, `#2988`), behind **dynamic** fast flags that default to *off* —
+they are only enabled in Roblox. This matters for anyone reading upstream's
+numbers: measured against the C++ reference on this box, enabling them is
+close to noise and occasionally *negative*:
+
+```
+                 flags off   flags on
+split1 (30k)      59.7 ms    57.6 ms
+gsubLit (30k)     34.5 ms    37.6 ms     <- slower
+```
+
+The port carries the same code behind the same two flags at the same
+default (`LuauOptimizeStringGsub`, `LuauOptimizeStringSplit`). `run_luau`
+and the CLI call `set_all_flags(true)`, so they exercise the fast paths;
+library embedders get upstream's defaults.
+
+Isolated, in a fresh process, best of 7, pristine tree (`lacp`) vs the
+ported fast paths (`lac`), single benchmark per process to remove
+within-process `os.clock` noise:
+
+```
+              pristine    ported    delta
+split1         139.4 ms   136.5 ms   -2.1%
+gsubLit        104.4 ms   102.1 ms   -2.2%
+```
+
+Both are small but reproducible (four independent batches within 0.4 ms).
+They are *not* a lever for the 5x target — the port is still 2.2x slower
+than C++ on `string.split` because the per-character/`memchr` work is
+in the same place; what differs is table sizing and `rawseti` vs
+`settable`, which the port already does cheaply. Recorded here mainly so
+the change is not mistaken for a performance win.
+
+Correctness: 23-case differential suite (embedded NULs, overlapping
+matches, `%0` captures, empty/anchored patterns, function and table
+replacements) plus all 12 benchmark programs are byte-identical to C++.

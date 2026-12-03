@@ -93,8 +93,7 @@ pub unsafe fn str_split(l: *mut lua_State) -> c_int {
                     let head = *iter as u8;
                     let tail = *iter.add(needle_len - 1) as u8;
                     if head == needle_bytes[0] && tail == needle_bytes[needle_len - 1] {
-                        let candidate =
-                            core::slice::from_raw_parts(iter as *const u8, needle_len);
+                        let candidate = core::slice::from_raw_parts(iter as *const u8, needle_len);
                         if candidate == needle_bytes {
                             lua_pushlstring(l, span_start, iter.offset_from(span_start) as usize);
                             num_matches += 1;

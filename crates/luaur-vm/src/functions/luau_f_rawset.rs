@@ -4,7 +4,8 @@ use crate::macros::hvalue::hvalue;
 use crate::macros::lua_c_barriert::luaC_barriert;
 use crate::macros::luai_numisnan::luai_numisnan;
 use crate::macros::nvalue::nvalue;
-use crate::macros::setobj::setobj;
+use crate::macros::setobj_2_s::setobj_2_s;
+use crate::macros::setobj_2_t::setobj2t;
 use crate::macros::ttisnil::ttisnil;
 use crate::macros::ttisnumber::ttisnumber;
 use crate::macros::ttistable::ttistable;
@@ -39,9 +40,11 @@ pub unsafe fn luau_f_rawset(
             return -1;
         }
 
-        setobj!(L, res, arg0);
+        // C++ `setobj2s(L, res, arg0)` then `setobj2t(L, luaH_set(...), args + 1)`:
+        // the source operand is a stack slot, so use the stack-target copy.
+        setobj_2_s!(L, res, arg0);
         let slot = luaH_set(L, t, args);
-        setobj!(L, slot, args.add(1));
+        setobj2t!(L, slot, args.add(1));
         luaC_barriert!(L, t, args.add(1));
 
         return 1;

@@ -13,6 +13,7 @@ use crate::type_aliases::luau_fast_function::luau_FastFunction;
 pub static luauF_table: [luau_FastFunction; 256] = {
     // `LuauBuiltinFunction` discriminants (see luaur-common). The enum is
     // `#[repr(u8)]` with an implicit counter, so these are its declaration order.
+    const I_ASSERT: usize = 1;
     const I_MATH_ABS: usize = 2;
     const I_MATH_FLOOR: usize = 12;
     const I_MATH_MAX: usize = 18;
@@ -21,9 +22,15 @@ pub static luauF_table: [luau_FastFunction; 256] = {
     const I_STRING_BYTE: usize = 41;
     const I_STRING_LEN: usize = 43;
     const I_TYPE: usize = 40;
+    const I_TYPEOF: usize = 44;
     const I_STRING_SUB: usize = 45;
+    const I_RAWGET: usize = 50;
+    const I_RAWSET: usize = 49;
     const I_RAWEQUAL: usize = 51;
     const I_RAWLEN: usize = 58;
+    const I_GETMETATABLE: usize = 60;
+    const I_SETMETATABLE: usize = 61;
+    const I_TONUMBER: usize = 62;
     const I_TOSTRING: usize = 63;
     // Upstream appends new builtins at the end of `LuauBuiltinFunction` and at the
     // matching position in `luauF_table`, "when adding builtins, add them above
@@ -44,7 +51,14 @@ pub static luauF_table: [luau_FastFunction; 256] = {
     t[I_RAWEQUAL] = Some(crate::functions::luau_f_fast::luau_f_rawequal);
     t[I_RAWLEN] = Some(crate::functions::luau_f_fast::luau_f_rawlen);
     t[I_TYPE] = Some(crate::functions::luau_f_type::luau_f_type);
+    t[I_TYPEOF] = Some(crate::functions::luau_f_typeof::luau_f_typeof);
+    t[I_RAWGET] = Some(crate::functions::luau_f_rawget::luau_f_rawget);
+    t[I_RAWSET] = Some(crate::functions::luau_f_rawset::luau_f_rawset);
+    t[I_GETMETATABLE] = Some(crate::functions::luau_f_getmetatable::luau_f_getmetatable);
+    t[I_SETMETATABLE] = Some(crate::functions::luau_f_setmetatable::luau_f_setmetatable);
+    t[I_TONUMBER] = Some(crate::functions::luau_f_tonumber::luau_f_tonumber);
     t[I_TOSTRING] = Some(crate::functions::luau_f_tostring::luau_f_tostring);
+    t[I_ASSERT] = Some(crate::functions::luau_f_assert::luau_f_assert);
 
     t[I_TABLE_CREATE] = Some(crate::functions::luau_f_tablecreate::luau_f_tablecreate);
     t[I_TABLE_CLEAR] = Some(crate::functions::luau_f_tableclear::luau_f_tableclear);

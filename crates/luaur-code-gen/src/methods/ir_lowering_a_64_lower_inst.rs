@@ -1750,15 +1750,15 @@ impl IrLoweringA64 {
                     let mut temp1 = self.regs.alloc_temp(KindA64::s);
 
                     (*self.build).fcmpz(temp);
-                    (*self.build).fmov(temp0, 0.0);
-                    (*self.build).fmov(temp1, 1.0);
+                    (*self.build).fmov(temp0, 0.0f32);
+                    (*self.build).fmov(temp1, 1.0f32);
                     (*self.build).fcsel(
                         inst.reg_a64,
                         temp1,
                         temp0,
                         get_condition_f_p(IrCondition::Greater),
                     );
-                    (*self.build).fmov(temp1, -1.0);
+                    (*self.build).fmov(temp1, -1.0f32);
                     (*self.build).fcsel(
                         inst.reg_a64,
                         temp1,

@@ -880,11 +880,19 @@ impl IrLoweringA64 {
                         } else if (*get_op_mut(inst, 1)).kind() == IrOpKind::Constant {
                             if self.int_op((*get_op_mut(inst, 1))) == 0 {
                                 // no offset required
-                            } else if self
-                                .int_op((*get_op_mut(inst, 1)))
-                                .wrapping_mul(core::mem::size_of::<TValue>() as i32)
-                                <= K_MAX_IMMEDIATE as i32
-                            {
+                            } else if {
+                                // C++: `intOp(OP_B(inst)) * sizeof(TValue) <= kMaxImmediate`.
+                                // The LHS is `int` and the RHS is `size_t`, so the LHS is
+                                // converted to unsigned: a NEGATIVE offset becomes a huge
+                                // `size_t` and the comparison is FALSE, taking the
+                                // temp-register path. Comparing as `i32 <= 4095` instead sends
+                                // negative offsets into the immediate form, which `placeI12`
+                                // rejects (`src2 >= 0 && src2 < (1 << 12)`).
+                                let offset = self
+                                    .int_op((*get_op_mut(inst, 1)))
+                                    .wrapping_mul(core::mem::size_of::<TValue>() as i32);
+                                (offset as u32) <= K_MAX_IMMEDIATE
+                            } {
                                 (*self.build).add(
                                     inst.reg_a64,
                                     inst.reg_a64,

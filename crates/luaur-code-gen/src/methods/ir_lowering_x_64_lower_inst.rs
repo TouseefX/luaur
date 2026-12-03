@@ -424,8 +424,11 @@ impl IrLoweringX64 {
                                     RegisterX64::noreg,
                                     1,
                                     inst.reg_x64,
+                                    // C++: `intOp(OP_B(inst)) * sizeof(TValue)` on `int`
+                                    // operands. Signed overflow is UB there and wraps in
+                                    // release; wrap explicitly so a debug build matches.
                                     self.int_op((*get_op_mut(inst, 1)))
-                                        * (core::mem::size_of::<TValue>() as i32),
+                                        .wrapping_mul(core::mem::size_of::<TValue>() as i32),
                                 ),
                             );
                         }

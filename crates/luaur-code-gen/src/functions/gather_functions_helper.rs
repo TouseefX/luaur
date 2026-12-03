@@ -1,5 +1,6 @@
 use crate::enums::code_gen_flags::CodeGenFlags;
 use alloc::vec::Vec;
+use luaur_common::enums::luau_proto_flag::LuauProtoFlag;
 use luaur_vm::records::proto::Proto;
 
 pub fn gather_functions_helper(
@@ -19,8 +20,12 @@ pub fn gather_functions_helper(
         return;
     }
 
-    let lpf_native_function = 1 << 0;
-    let lpf_native_cold = 1 << 1;
+    // Bytecode.h: `LPF_NATIVE_MODULE = 1 << 0`, `LPF_NATIVE_COLD = 1 << 1`,
+    // `LPF_NATIVE_FUNCTION = 1 << 2`. These local copies used to be shifted one
+    // position down (function = 1 << 0, cold = 1 << 1), so an `@native` function
+    // was never gathered and the module was compiled from nothing.
+    let lpf_native_function = LuauProtoFlag::LPF_NATIVE_FUNCTION as u32;
+    let lpf_native_cold = LuauProtoFlag::LPF_NATIVE_COLD as u32;
 
     let should_gather = if has_native_functions {
         !root && (proto_ref.flags as u32 & lpf_native_function) != 0

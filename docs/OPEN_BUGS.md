@@ -44,6 +44,23 @@ rejects. Making those paths tolerant got as far as compiling and running, then
 hit unbounded recursion inside const-prop and a stack overflow — strictly
 worse than the clean panic. Reverted; the tree is back to the panic.
 
+**Two further experiments, both reverted.**
+
+*Guard the fold by range* (`0..=i32::MAX / sizeof(TValue)` in both
+`getCombinedArrayLoadOffsetOp` and `forwardTableStoreToLoad`): removes the
+overflow, but the next invariant breaks — `OPT_OP_D` on a 3-operand
+`STORE_TVALUE` yields `kind == None`, which `forwardTableStoreToLoad`'s
+`CODEGEN_ASSERT(intOp(writeOffsetOp) == 0)` rejects. Tolerating that compiles
+and runs, then hits unbounded recursion inside const-prop.
+
+*`wrapping_mul`* (matching the reference release build's two's-complement
+wrap, since C++ does the same `int * sizeof(TValue)`): removes the debug
+overflow cleanly with no control-flow change, and the CI annotation disappears.
+But the test then fails differently — debug build stack-overflows,
+release build still hangs (see bug 2). It was reverted because trading a clean
+one-line panic for a stack overflow is not an improvement, and the remainder of
+the bug is the recursion, not the multiply.
+
 **What a correct fix needs.** Decide, against upstream semantics, what
 `forwardTableStoreToLoad`/`invalidateTableStoreLocation` should do when
 `writeOffsetOp.kind() == None` (upstream only reaches there with a constant

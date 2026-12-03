@@ -66,10 +66,14 @@ and runs, then hits unbounded recursion inside const-prop.
 *`wrapping_mul`* (matching the reference release build's two's-complement
 wrap, since C++ does the same `int * sizeof(TValue)`): removes the debug
 overflow cleanly with no control-flow change, and the CI annotation disappears.
-But the test then fails differently — debug build stack-overflows,
-release build still hangs (see bug 2). It was reverted because trading a clean
-one-line panic for a stack overflow is not an improvement, and the remainder of
-the bug is the recursion, not the multiply.
+But the test then failed differently: a stack overflow. **That result was
+misattributed.** Further bisection (bug 3) showed the stack overflow happens on
+a *pristine* tree too, with codegen forced **off**, for any script that prints
+a true boolean — so it was the harness failing, not the multiply. In other
+words `wrapping_mul` very likely *does* fix this bug, and the next thing in
+line was an unrelated pre-existing failure. It still needs re-verifying once
+bug 3 is fixed, and it is still worth pinning down what upstream's release
+build actually computes rather than assuming a two's-complement wrap.
 
 **What a correct fix needs.** Decide, against upstream semantics, what
 `forwardTableStoreToLoad`/`invalidateTableStoreLocation` should do when

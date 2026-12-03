@@ -13,8 +13,8 @@ use crate::functions::lua_l_buffinit::lua_l_buffinit;
 use crate::functions::lua_l_checklstring::lua_l_checklstring;
 use crate::functions::lua_l_optinteger::lua_l_optinteger;
 use crate::functions::lua_l_pushresult::lua_l_pushresult;
-use crate::functions::lua_tolstring::lua_tolstring;
 use crate::functions::lua_pushinteger::lua_pushinteger;
+use crate::functions::lua_tolstring::lua_tolstring;
 use crate::functions::lua_type::lua_type;
 use crate::functions::prepstate::prepstate;
 use crate::functions::r#match::match_item;
@@ -24,9 +24,8 @@ use crate::macros::lua_l_argexpected::luaL_argexpected;
 use crate::records::lua_l_strbuf::LuaLStrbuf;
 use crate::records::match_state::MatchState;
 use crate::type_aliases::lua_state::lua_State;
-use luaur_common::FFlag;
 use core::ffi::{c_char, c_int};
-
+use luaur_common::FFlag;
 
 /// Upstream `isliteralpattern` (VM/src/lstrlib.cpp, release/745).
 ///
@@ -52,7 +51,12 @@ unsafe fn is_literal_pattern(p: *const c_char, lp: usize) -> bool {
 
 /// Upstream `findliteral` (VM/src/lstrlib.cpp, release/745): first occurrence of
 /// a non-empty literal in `[s, end)`.
-unsafe fn find_literal(mut s: *const c_char, end: *const c_char, p: *const c_char, lp: usize) -> *const c_char {
+unsafe fn find_literal(
+    mut s: *const c_char,
+    end: *const c_char,
+    p: *const c_char,
+    lp: usize,
+) -> *const c_char {
     if (end.offset_from(s) as usize) < lp {
         return core::ptr::null();
     }

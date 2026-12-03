@@ -44,16 +44,16 @@ impl SharedCodeAllocator {
                     return (NativeModuleRef::default(), false);
                 }
 
-                let native_module = Box::new(
-                    NativeModule::native_module_shared_code_allocator_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
+                let native_module_ptr =
+                    crate::records::native_module::native_module_shared_with_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
                         self as *mut SharedCodeAllocator,
                         &Some(*module_id),
                         result,
                         native_protos,
-                    ),
-                );
-                let native_module_ptr: *const NativeModule = &*native_module;
-                self.identified_modules.insert(*module_id, native_module);
+                    );
+                self.identified_modules.insert(*module_id, unsafe {
+                    Box::from_raw(native_module_ptr as *mut NativeModule)
+                });
 
                 (
                     NativeModuleRef::native_module_ref_native_module(native_module_ptr),
@@ -76,16 +76,16 @@ impl SharedCodeAllocator {
                     return (NativeModuleRef::default(), false);
                 }
 
-                let native_module = Box::new(
-                    NativeModule::native_module_shared_code_allocator_optional_module_id_u8_vector_native_proto_exec_data_ptr(
+                let native_module_ptr =
+                    crate::records::native_module::native_module_shared_with_optional_module_id_u8_vector_native_proto_exec_data_ptr(
                         self as *mut SharedCodeAllocator,
                         &Some(*module_id),
                         code_start,
                         native_protos,
-                    ),
-                );
-                let native_module_ptr: *const NativeModule = &*native_module;
-                self.identified_modules.insert(*module_id, native_module);
+                    );
+                self.identified_modules.insert(*module_id, unsafe {
+                    Box::from_raw(native_module_ptr as *mut NativeModule)
+                });
 
                 (
                     NativeModuleRef::native_module_ref_native_module(native_module_ptr),

@@ -95,3 +95,66 @@ impl NativeModule {
         }
     }
 }
+
+impl Drop for NativeModule {
+    fn drop(&mut self) {
+        crate::macros::codegen_assert::CODEGEN_ASSERT!(
+            self.refcount.load(core::sync::atomic::Ordering::Relaxed) == 0
+        );
+    }
+}
+
+/// Build a `NativeModule` directly in its final heap location.
+///
+/// The constructor records `self as *mut NativeModule` into every
+/// `NativeProtoExecDataHeader`, so the address it sees must be the address the
+/// module keeps forever. `Box::new(NativeModule::new(..))` does not satisfy
+/// that: the constructor runs on a stack temporary, then the finished value is
+/// memcpy'd into the box, so every header ends up pointing at dead stack. The
+/// first symptom is `onDestroyFunction` calling `release()` through a garbage
+/// pointer (the refcount ends up reading huge values) instead of through the
+/// live module.
+///
+/// Upstream has the same requirement and gets it for free: `new NativeModule{..}`
+/// is a single allocation, so `this` is already the final address.
+pub unsafe fn native_module_shared_with_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
+    allocator: *mut SharedCodeAllocator,
+    module_id: &Option<ModuleId>,
+    code_allocation_data: CodeAllocationData,
+    native_protos: Vec<NativeProtoExecDataPtr>,
+) -> *mut NativeModule {
+    let mut boxed = alloc::boxed::Box::<NativeModule>::new_uninit();
+    let ptr = boxed.as_mut_ptr();
+    core::ptr::write(
+        ptr,
+        NativeModule::native_module_shared_code_allocator_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
+            allocator,
+            module_id,
+            code_allocation_data,
+            native_protos,
+        ),
+    );
+    alloc::boxed::Box::into_raw(boxed.assume_init())
+}
+
+/// Deprecated-allocation-callback twin of
+/// [`native_module_shared_with_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr`].
+pub unsafe fn native_module_shared_with_optional_module_id_u8_vector_native_proto_exec_data_ptr(
+    allocator: *mut SharedCodeAllocator,
+    module_id: &Option<ModuleId>,
+    module_base_address: *const u8,
+    native_protos: Vec<NativeProtoExecDataPtr>,
+) -> *mut NativeModule {
+    let mut boxed = alloc::boxed::Box::<NativeModule>::new_uninit();
+    let ptr = boxed.as_mut_ptr();
+    core::ptr::write(
+        ptr,
+        NativeModule::native_module_shared_code_allocator_optional_module_id_u8_vector_native_proto_exec_data_ptr(
+            allocator,
+            module_id,
+            module_base_address,
+            native_protos,
+        ),
+    );
+    alloc::boxed::Box::into_raw(boxed.assume_init())
+}

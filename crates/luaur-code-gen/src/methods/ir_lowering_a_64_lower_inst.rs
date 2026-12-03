@@ -880,15 +880,17 @@ impl IrLoweringA64 {
                         } else if (*get_op_mut(inst, 1)).kind() == IrOpKind::Constant {
                             if self.int_op((*get_op_mut(inst, 1))) == 0 {
                                 // no offset required
-                            } else if self.int_op((*get_op_mut(inst, 1)))
-                                * (core::mem::size_of::<TValue>() as i32)
+                            } else if self
+                                .int_op((*get_op_mut(inst, 1)))
+                                .wrapping_mul(core::mem::size_of::<TValue>() as i32)
                                 <= K_MAX_IMMEDIATE as i32
                             {
                                 (*self.build).add(
                                     inst.reg_a64,
                                     inst.reg_a64,
-                                    ((self.int_op((*get_op_mut(inst, 1)))
-                                        * (core::mem::size_of::<TValue>() as i32))
+                                    (self
+                                        .int_op((*get_op_mut(inst, 1)))
+                                        .wrapping_mul(core::mem::size_of::<TValue>() as i32)
                                         as u16),
                                 );
                             } else {
@@ -896,7 +898,7 @@ impl IrLoweringA64 {
                                 (*self.build).mov(
                                     temp,
                                     self.int_op((*get_op_mut(inst, 1)))
-                                        * (core::mem::size_of::<TValue>() as i32),
+                                        .wrapping_mul(core::mem::size_of::<TValue>() as i32),
                                 );
                                 (*self.build).add(inst.reg_a64, inst.reg_a64, temp);
                             }

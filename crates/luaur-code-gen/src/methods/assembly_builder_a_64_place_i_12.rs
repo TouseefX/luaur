@@ -16,17 +16,24 @@ impl AssemblyBuilderA64 {
             self.log_c_char_register_a_64_register_a_64_i32(name, dst, src1, src2);
         }
 
-        // Avoid CODEGEN_ASSERT! here: it currently expands to luaur_common::assert_call_handler
-        // which expects *const i8 parameters, but the macro supplies &str.
-        // Keep the same logical checks using plain Rust asserts instead.
-
-        assert!(dst.kind() == KindA64::w || dst.kind() == KindA64::x || dst == RegisterA64::sp);
-        assert!(
-            dst.kind() == src1.kind()
-                || (dst.kind() == KindA64::x && src1 == RegisterA64::sp)
-                || (dst == RegisterA64::sp && src1.kind() == KindA64::x)
-        );
-        assert!(src2 >= 0 && src2 < (1 << 12));
+        // Upstream guards these with `CODEGEN_ASSERT`, which is compiled out
+        // entirely in a release build (see `Luau/CodeGenCommon.h`: without
+        // `LUAU_ASSERTENABLED` it expands to `(void)sizeof(!!(expr))`, so `expr`
+        // is never evaluated). Release C++ therefore happily truncates an
+        // out-of-range `src2` into the instruction word. Using a plain `assert!`
+        // here made the port abort on programs the reference runs correctly —
+        // notably `attrib.luau`'s closed-array test (`a[2^31] = 10`,
+        // `a[-2^31] = 12`), where the index-times-`sizeof(TValue)` offset wraps.
+        // Gate on the same flag as `LUAU_ASSERT!` so debug still checks.
+        if luaur_common::macros::luau_assertenabled::LUAU_ASSERTENABLED {
+            assert!(dst.kind() == KindA64::w || dst.kind() == KindA64::x || dst == RegisterA64::sp);
+            assert!(
+                dst.kind() == src1.kind()
+                    || (dst.kind() == KindA64::x && src1 == RegisterA64::sp)
+                    || (dst == RegisterA64::sp && src1.kind() == KindA64::x)
+            );
+            assert!(src2 >= 0 && src2 < (1 << 12));
+        }
 
         let sf = if dst.kind() != KindA64::w {
             0x80000000

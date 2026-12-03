@@ -21,8 +21,13 @@ impl ConstPropState {
 
         let op_b_inst = op_b(array_addr_inst.clone());
         if op_b_inst.kind() == IrOpKind::Constant {
-            let array_addr_offset = function.int_op(op_b_inst)
-                * core::mem::size_of::<luaur_vm::records::lua_t_value::TValue>() as i32;
+            // C++: `function.intOp(OP_B(arrayAddrInst)) * sizeof(TValue)` on `int`
+            // operands. Signed overflow is UB there and compiles to a wrapping
+            // multiply in release; Rust would panic in a debug build. Wrap
+            // explicitly so both agree on the (subsequently range-checked) value.
+            let array_addr_offset = function.int_op(op_b_inst).wrapping_mul(
+                core::mem::size_of::<luaur_vm::records::lua_t_value::TValue>() as i32,
+            );
 
             if array_addr_offset != 0 || load_offset == 0 {
                 CODEGEN_ASSERT!(load_offset == 0);

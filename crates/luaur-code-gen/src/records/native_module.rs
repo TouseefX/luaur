@@ -41,7 +41,6 @@ impl NativeModule {
             native_protos,
         };
 
-        result.bind_native_protos(module_base_address);
         result
     }
 
@@ -66,11 +65,18 @@ impl NativeModule {
             native_protos,
         };
 
-        result.bind_native_protos(code_allocation_data.code_start);
         result
     }
 
-    fn bind_native_protos(&mut self, code_base: *const u8) {
+    /// Point every `NativeProtoExecDataHeader` at this module and rebase its
+    /// entry offsets onto `code_base`.
+    ///
+    /// Must be called on the module *after* it has been placed in its final
+    /// location: it stores `self` into the headers. The constructors therefore
+    /// only fill in fields, and the allocator calls this once the box is
+    /// written (a constructor cannot do it — `Self` is returned by value, so
+    /// `self` inside the constructor is a temporary that is about to move).
+    pub fn bind_native_protos(&mut self, code_base: *const u8) {
         let native_module = self as *mut NativeModule;
 
         for native_proto in &self.native_protos {
@@ -123,6 +129,7 @@ pub unsafe fn native_module_shared_with_optional_module_id_code_allocation_data_
     code_allocation_data: CodeAllocationData,
     native_protos: Vec<NativeProtoExecDataPtr>,
 ) -> *mut NativeModule {
+    let code_base = code_allocation_data.code_start;
     let mut boxed = alloc::boxed::Box::<NativeModule>::new_uninit();
     let ptr = boxed.as_mut_ptr();
     core::ptr::write(
@@ -134,6 +141,9 @@ pub unsafe fn native_module_shared_with_optional_module_id_code_allocation_data_
             native_protos,
         ),
     );
+    // `ptr` is the final address, so this is the first point at which the
+    // headers can be pointed at the module.
+    (*ptr).bind_native_protos(code_base);
     alloc::boxed::Box::into_raw(boxed.assume_init())
 }
 
@@ -156,5 +166,8 @@ pub unsafe fn native_module_shared_with_optional_module_id_u8_vector_native_prot
             native_protos,
         ),
     );
+    // `ptr` is the final address, so this is the first point at which the
+    // headers can be pointed at the module.
+    (*ptr).bind_native_protos(module_base_address);
     alloc::boxed::Box::into_raw(boxed.assume_init())
 }

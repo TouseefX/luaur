@@ -5107,7 +5107,7 @@ impl IrLoweringX64 {
                 }
                 IrCmd::JUMP_SLOT_MATCH | IrCmd::CHECK_SLOT_MATCH => {
                     {
-                        let mut abort = Label { id: 0, location: 0 }; // Used when guard aborts execution
+                        let mut abort = Label::default(); // Used when guard aborts execution
                         let mismatchOp = if inst.cmd == IrCmd::JUMP_SLOT_MATCH {
                             (*get_op_mut(inst, (((3) as u32) as u32)))
                         } else {
@@ -5170,7 +5170,7 @@ impl IrLoweringX64 {
                                 self.block_op((*get_op_mut(inst, 2))) as *mut IrBlock;
                             self.jump_or_fallthrough(&mut *target_block, next);
                         } else if mismatchOp.kind() == IrOpKind::Undef {
-                            let mut skip = Label { id: 0, location: 0 };
+                            let mut skip = Label::default();
                             (*self.build).jmp_label(&mut skip);
                             (*self.build).set_label(&mut abort);
                             (*self.build).ud_2();
@@ -5283,7 +5283,7 @@ impl IrLoweringX64 {
                                 tmp2.alloc(SizeX64::dword);
                             }
 
-                            let mut fresh = Label { id: 0, location: 0 };
+                            let mut fresh = Label::default();
 
                             // Check if we are acting not only as a guard for the size, but as a guard that offset represents an exact integer
                             if hasIntegerCheck {
@@ -5678,7 +5678,7 @@ impl IrLoweringX64 {
                 IrCmd::CHECK_CMP_NUM => {
                     let mut cond = condition_op((*get_op_mut(inst, 2)));
 
-                    let mut fresh = Label { id: 0, location: 0 };
+                    let mut fresh = Label::default();
                     let fail = self.get_target_label((*get_op_mut(inst, 3)), index, &mut fresh)
                         as *mut Label;
 

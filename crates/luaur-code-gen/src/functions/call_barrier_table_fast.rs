@@ -32,7 +32,7 @@ pub fn call_barrier_table_fast(
     table: RegisterX64,
     table_op: IrOp,
 ) {
-    let mut skip = Label { id: 0, location: 0 };
+    let mut skip = Label::default();
 
     // isblack(obj2gco(t))
     build.test(

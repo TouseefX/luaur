@@ -89,14 +89,14 @@ pub fn emit_return(build: &mut AssemblyBuilderX64, helpers: &mut ModuleHelpers) 
         ),
     );
 
-    let mut skip_result_copy = Label { id: 0, location: 0 };
+    let mut skip_result_copy = Label::default();
 
     // Fill the rest of the expected results (nresults - written) with 'nil'
     let counter = written;
     build.sub(OperandX64::reg(counter), OperandX64::reg(nresults)); // counter = -(nresults - written)
     build.jcc(ConditionX64::GreaterEqual, &mut skip_result_copy);
 
-    let mut repeat_nil_loop = Label { id: 0, location: 0 };
+    let mut repeat_nil_loop = Label::default();
     build.set_label(&mut repeat_nil_loop);
     build.mov(
         mem(
@@ -140,7 +140,7 @@ pub fn emit_return(build: &mut AssemblyBuilderX64, helpers: &mut ModuleHelpers) 
         OperandX64::reg(r_base()),
     );
 
-    let mut skip_fixed_ret_top = Label { id: 0, location: 0 };
+    let mut skip_fixed_ret_top = Label::default();
     build.test(OperandX64::reg(nresults), OperandX64::reg(nresults));
     build.jcc(ConditionX64::Less, &mut skip_fixed_ret_top);
     build.mov(

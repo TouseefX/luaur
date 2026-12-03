@@ -60,7 +60,7 @@ pub fn emit_interrupt(build: &mut AssemblyBuilderX64) {
         };
     }
 
-    let mut skip = Label { id: 0, location: 0 };
+    let mut skip = Label::default();
 
     // Update L->ci->savedpc; required in case interrupt errors
     build.mov(OperandX64::reg(RegisterX64::rcx), s_code());

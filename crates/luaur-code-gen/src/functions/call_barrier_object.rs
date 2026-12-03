@@ -34,7 +34,7 @@ pub fn call_barrier_object(
     ra_op: IrOp,
     ratag: i32,
 ) {
-    let mut skip = Label { id: 0, location: 0 };
+    let mut skip = Label::default();
 
     let mut tmp = ScopedRegX64 {
         owner: regs as *mut _,

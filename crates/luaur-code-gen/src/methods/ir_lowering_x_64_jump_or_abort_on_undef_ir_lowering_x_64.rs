@@ -16,11 +16,11 @@ impl IrLoweringX64 {
         next: &IrBlock,
     ) {
         if FFlag::LuauCodegenVmExitSync.get() {
-            let mut fresh = Label { id: 0, location: 0 };
+            let mut fresh = Label::default();
             self.jump_or_abort_on_undef_no_finalize(cond, target, index, next, &mut fresh);
             self.finalize_target_label(target, index, &mut fresh);
         } else {
-            let mut fresh = Label { id: 0, location: 0 };
+            let mut fresh = Label::default();
             let label = self.get_target_label(target, index, &mut fresh) as *mut Label;
 
             unsafe {

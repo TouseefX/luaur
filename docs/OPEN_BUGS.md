@@ -98,87 +98,90 @@ Also pre-existing: several conformance tests (`conformance_basic`,
 simply too large for the default 2 MB test-thread stack on this box; do not
 read that as a regression.
 
-## 3. A64 instruction lowering aborts on a trivial function (every conformance test, every target)
+## 3. `attrib` codegen: release passes, debug trips a compiled-out assert
 
-**This is the `conformance_attrib` failure.** It is the only real bug in the
-chain; everything earlier suspected (codegen const-prop, the VM, the compiler,
-`wrapping_mul`) was a red herring produced by mis-reading a *harness contract
-violation* of mine as a program bug. See "How it was mis-diagnosed" below so it
-is not repeated.
+**Status: release-green, debug-red, root cause narrowed to one contradiction.**
 
-### The bug
+`tests::conformance_attrib::conformance_attrib` runs `attrib.luau` with
+`CODEGEN = true` under a 512 MB thread. It has been red in CI since `b2e46717`
+made `luau_codegen_supported()` return true on x86_64; before that the whole
+native lowering path was unreachable dead code, so nothing executed it.
 
-`getAssembly(target = A64)` on x86_64 aborts while lowering. Reproduced with
-the smallest possible program:
+### Fixed along the way (commit `ee5b21f1`)
+
+1. **`IrLoweringA64::ir_lowering_a_64_int_op` / `..._uint_op` called
+   themselves.** Upstream is `return function.intOp(op);`
+   (`IrLoweringA64.cpp:4617`). Every lowering that read an integer constant
+   recursed until the stack overflowed. This was the actual cause of the
+   "unbounded recursion" that the earlier depth guards never caught, and it
+   is why the `wrapping_mul` panic looked like a recursion.
+2. **`CODEGEN_ASSERT` was unconditional.** Upstream picks the macro body with
+   the preprocessor and `LUAU_ASSERTENABLED` is only defined when `!NDEBUG`
+   (`Common.h:69`); in release it expands to `(void)sizeof(!!(expr))` and
+   never evaluates `expr`. Now gated the same way, including the hand-written
+   `assert!`s in `assembly_builder_a_64_place_i_12`.
+3. Wrapped the `int * sizeof(TValue)` products in the two const-prop sites and
+   in `GET_ARR_ADDR` lowering: C++ multiplies plain `int`s, where overflow is
+   UB and wraps in release, while Rust would panic first.
+
+Result: **`attrib` passes with codegen in a release build** (`cargo test
+--release … --test cg_attrib` → `ok. 1 passed`).
+
+### What still fails (debug only)
+
+CI runs `cargo nextest` in a **debug** profile, so
+`LUAU_ASSERTENABLED == true` and `CODEGEN_ASSERT` *is* live. `attrib.luau`
+line 88–93 indexes a table with `2^31` and `-2^31`:
 
 ```lua
-print(true)
-return ('OK')
+a[2^31] = 10; a[2^31+1] = 11; a[-2^31] = 12
+assert(a[2^31] == 10 and a[-2^31] == 12)
 ```
 
-Minimising from `attrib.luau` (106 lines) landed on `print((nil or 5) == 5)`,
-then `print(5 == 5)`, then `print(true)` — the shape only matters insofar as it
-produces the lowering sequence below.
+`TRY_NUM_TO_INDEX` legitimately folds `-2^31` to `i32::MIN` (C++ does the same:
+`value >= INT_MIN && value <= INT_MAX`), `SUB_INT -1` then wraps to
+`i32::MAX`, and `GET_ARR_ADDR` feeds that into
+`LOAD_DOUBLE ... offset 12`. Lowering takes the `intOp * sizeof(TValue) <=
+kMaxImmediate` branch, truncates to `u16` = 65520, and
+`CODEGEN_ASSERT(src2 >= 0 && src2 < (1 << 12))` in `placeI12` fires. C++ has
+the identical assert (`AssemblyBuilderA64.cpp:1430`).
 
-**Ruled out by measurement, in this order:**
+**The contradiction that is still open:** a C++ **debug** build with asserts
+enabled runs the same file with `--codegen` and succeeds:
 
-| Hypothesis | How it was killed |
-| --- | --- |
-| Compiler miscompiles constants | `luaur-compile text` bytecode for `print(5 == 5)` is *identical* to C++ `luau-compile`: `GETIMPORT / LOADB R1 1 / CALL` |
-| VM executes `LOADB`/`JUMPIFEQ` wrongly | `run_luau` prints `true` correctly; C++ agrees interpreted and `--codegen` |
-| Codegen const-prop `wrapping_mul` | Fails identically with codegen forced **off**, and on a pristine tree |
-| Harness `print`/`lua_silence` plumbing | With A64 lowering skipped, `print(true)` **passes** and `SILENCE CALLED` is reached |
-| `index2addr` negative-index arithmetic | Prints slots, matches C++ `L->top + idx` exactly on all real calls |
+```
+/tmp/lm3/build/debug/luau --codegen attrib.luau   →  runs, rc=0
+```
 
-**Narrowed to:** `lower_function_a_64` → final phase
-`lower_ir_a_64_...` → `IrLoweringA64::ir_lowering_a_64_lower_inst`.
+and `IrLoweringA64::tempAddr` (upstream) asserts
+`offset >= 0 && unsigned(offset / 4) <= kMaxImmediate`, so upstream cannot be
+reaching that `ADD` with a 128 MB offset. Since the fold is identical, the
+divergence must be in what const-prop does to `GET_ARR_ADDR`'s operand between
+translation and lowering — most likely the `checkArraySize` /
+`getCombinedArrayLoadOffsetOp` path in `OptimizeConstProp.cpp` (around 1222 and
+2615), which the port's
+`const_prop_state_get_combined_array_load_offset_op.rs` implements but which
+has not yet been traced for this specific shape.
 
-Phases `kill_unused_blocks`, `compute_cfg_info`,
-`const_prop_in_block_chains`, `mark_dead_stores`,
-`compute_cfg_block_edges`, `get_sorted_block_order` and
-`update_last_use_locations` all complete. The function being lowered is
-**1 block, 12 instructions**. Instruction lowering reaches
-`idx=3 cmd=STORE_INT` and then aborts.
+**Next step:** dump the IR (`luaur-compile` has a `codegenir` mode, and
+`getAssembly` with `include_ir`) for `a[-2^31] = 12` in *both* builds and diff
+the instruction stream around `GET_ARR_ADDR`/`LOAD_DOUBLE`. That will show
+which pass rewrites the operand in C++ and not in the port. Do not re-gate the
+assert to "fix" it — that hides a real divergence and makes debug less strict
+than upstream.
 
-**Reached by the current run:** `STORE_INT` (which is textually faithful to
-C++ `case IrCmd::STORE_INT`), `temp_addr`, `temp_int`, `reg_op`, `str`,
-`place_a`, `place`, `commit`, `extend`, and the `AssemblyBuilderA64`
-constructor. `place_a`'s `reg`/`imm`/`pre`/`post` encoding is *identical* to
-745's `AssemblyBuilderA64::placeA` (verified line by line against
-`release/745`, which differs from master here — check 745, not master, when
-comparing assembler code).
+### Notes on method (things that wasted time)
 
-**Also verified:** `place` never writes outside `code[..]` (explicit bounds
-probe, no hit); the only `Vec::resize` on `code` is in `extend`, which
-re-derives `code_pos`/`code_end` from the vector data pointer immediately.
-That reallocation pattern is still fragile and worth converting to indices,
-but it is not this abort.
-
-**Next step:** the abort is a nested `assert!`, and `LUAU_DEBUGBREAK!` raises
-`SIGTRAP` so no Rust backtrace is available. Instrument by *adding*
-`eprintln!` at the head of each remaining callee in `lower_inst`'s
-`STORE_INT` path rather than by depth guards — three separate depth guards
-(`reg_op`, `lower_inst`, `translate_inst`) all stayed cold, and a
-`backtrace::force_capture` inside the failing frame did not print, which is
-itself a clue that the abort happens **outside** the frame the guards were
-placed in.
-
-### How it was mis-diagnosed (do not repeat)
-
-The conformance harness contract is: **a test must `return 'OK'`.** My first
-minimal reproducers (`print(true)`, `print(1==1)`) omitted it, so after the
-script succeeded the harness called `lua_isstring(L, -1)` on an *empty* stack
-and hit `api_check` in `index2addr`. That is my test's fault; C++'s
-`Conformance.test.cpp` has exactly the same `REQUIRE(lua_isstring(L, -1))`
-and would fail the same way. Three turns were spent treating that assert as
-the bug. Always append `return ('OK')`.
-
-A second false trail: `output_binary` is `false` in the port's harness and
-`true` upstream. It makes no observable difference here (both still abort) and
-was left alone; it should still be aligned to upstream eventually.
-
-Consequence worth stating plainly: **`luau_codegen_supported()` returning
-`false` was masking this.** The pass was dead code on x86_64 before `b2e46717`.
-Also note `getAssembly(A64)` on x86_64 is an *upstream-supported* path — test
-suite "lowering on both platforms" — so making it work is required, not
-optional.
+* Conformance tests must `return ('OK')`; without it the harness calls
+  `lua_isstring(L, -1)` on an empty stack and trips an `api_check`. Two turns
+  were lost treating that as a VM bug.
+* Guards (`if depth > N { abort }`) must hold across the body: a
+  `let _g = Guard; return self.inner()` inside an *inner scope* drops before
+  the body runs and never fires. Three such guards were silently useless.
+* `LUAU_DEBUGBREAK!` raises `SIGTRAP`, so panics/backtraces from asserts are
+  often lost. `cargo test -- --nocapture` sometimes drops the real message
+  ("has overflowed its stack") when the abort also perturbs stderr; run the
+  test binary directly (`target/debug/deps/cg_attrib-<hash> --nocapture`) to
+  see it.
+* `output_binary` is `false` in the port's harness vs `true` upstream. No
+  observable difference found; still worth aligning.

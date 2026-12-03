@@ -13,7 +13,7 @@ impl AssemblyBuilderX64 {
         // bits [7:4] of imm8 are used to select register for operand 4
         self.place_avx_c_char_operand_x_64_operand_x_64_operand_x_64_u8_u8_bool_u8_u8(
             b"vblendvps\0".as_ptr() as *const core::ffi::c_char,
-            OperandX64::reg(RegisterX64::noreg),
+            dst.into(),
             src1.into(),
             src2,
             mask.index() << 4,

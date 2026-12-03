@@ -9,6 +9,7 @@ use crate::macros::incr_ci::incr_ci;
 use crate::macros::lua_d_checkstackfornewci::luaD_checkstackfornewci;
 use crate::macros::lua_minstack::LUA_MINSTACK;
 use crate::macros::ttisfunction::ttisfunction;
+use crate::records::closure::Closure;
 use crate::type_aliases::lua_state::lua_State;
 use crate::type_aliases::stk_id::StkId;
 use core::ffi::c_int;
@@ -19,6 +20,11 @@ pub fn luau_setupcci(L: *mut lua_State, nresults: c_int, fun: StkId) {
         let ci = incr_ci!(L);
 
         (*ci).func = fun;
+        (*ci).p = {
+            let cl: *mut Closure = clvalue!(fun);
+            let cl_ref: &Closure = &*cl;
+            cl_ref.inner.l.p // C++ `getproto(cl)` — union read, no `isC` test
+        };
         (*ci).base = fun.add(1);
         (*ci).top = (*L).top.add(LUA_MINSTACK as usize);
         (*ci).savedpc = core::ptr::null();

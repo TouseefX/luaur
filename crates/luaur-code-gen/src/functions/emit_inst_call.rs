@@ -497,7 +497,7 @@ const fn r_constants() -> RegisterX64 {
 }
 
 const fn r_base() -> RegisterX64 {
-    RegisterX64::rbp
+    reg(14, SizeX64::qword)
 }
 
 fn mem(size: SizeX64, base: RegisterX64, disp: i32) -> OperandX64 {

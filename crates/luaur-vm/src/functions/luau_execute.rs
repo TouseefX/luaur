@@ -174,10 +174,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
     // VM_HAS_NATIVE entry: execution may continue in native code.
     if ((*(*L).ci).flags as i32 & LUA_CALLINFO_NATIVE) != 0 && !SINGLE_STEP {
-        let native_cl = clvalue!((*(*L).ci).func);
-        let native_lcl =
-            core::ptr::addr_of!((*native_cl).inner.l).cast::<crate::records::closure::LClosure>();
-        let p = (*native_lcl).p;
+        // C++ lvmexecute.cpp:291 — `Proto* p = L->ci->p`. Reading the cached field
+        // (rather than re-deriving from `ci->func`) matters because a frame whose
+        // `func` slot was left `nil` (e.g. the base frame) still carries a valid `p`.
+        let p = (*(*L).ci).p;
         LUAU_ASSERT!(!(*p).execdata.is_null());
         if let Some(enter) = (*(*L).global).ecb.enter {
             if enter(L, p) == 0 {
@@ -1209,6 +1209,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     incr_ci!(L);
                     let ci = (*L).ci;
                     (*ci).func = ra;
+                    (*ci).p = {
+                        let cl_ref: &Closure = &*ccl;
+                        cl_ref.inner.l.p
+                    };
                     (*ci).base = ra.add(1);
                     // note: technically UB since we haven't reallocated the stack yet
                     (*ci).top = argtop.add((*ccl).stacksize as usize);
@@ -1356,6 +1360,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     incr_ci!(L);
                     let ci = (*L).ci;
                     (*ci).func = ra;
+                    (*ci).p = {
+                        let cl_ref: &Closure = &*ccl;
+                        cl_ref.inner.l.p
+                    };
                     (*ci).base = ra.add(1);
                     // note: technically UB since we haven't reallocated the stack yet
                     (*ci).top = argtop.add((*ccl).stacksize as usize);
@@ -1537,10 +1545,8 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     LUAU_ASSERT!(isLua!((*L).ci));
 
                     let nextcl = clvalue!((*cip).func);
-                    let nextproto = {
-                        let l = &(*nextcl).inner.l;
-                        l.p
-                    };
+                    // C++ lvmexecute.cpp:1317 — `Proto* nextproto = cip->p`.
+                    let nextproto = (*cip).p;
 
                     // VM_HAS_NATIVE
                     if ((*cip).flags as i32 & LUA_CALLINFO_NATIVE) != 0 && !SINGLE_STEP {

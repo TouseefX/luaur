@@ -26,15 +26,20 @@ use luaur_vm::macros::getstr::getstr;
 use luaur_vm::records::proto::Proto;
 use luaur_vm::type_aliases::t_value::TValue;
 
+// `log_append` is both an inherent method on each builder and a trait method
+// here. Inside the trait impl a bare `self.log_append(args)` resolves to the
+// *trait* method, i.e. a call to itself: every header, type line and
+// instruction was discarded by an infinitely recursing log, which left
+// `build.text` empty. Name the inherent method explicitly.
 impl LogAppend for AssemblyBuilderX64 {
     fn log_append(&mut self, args: core::fmt::Arguments<'_>) {
-        self.log_append(args);
+        AssemblyBuilderX64::log_append(self, args);
     }
 }
 
 impl LogAppend for AssemblyBuilderA64 {
     fn log_append(&mut self, args: core::fmt::Arguments<'_>) {
-        self.log_append(args);
+        AssemblyBuilderA64::log_append(self, args);
     }
 }
 

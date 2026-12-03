@@ -98,77 +98,44 @@ Also pre-existing: several conformance tests (`conformance_basic`,
 simply too large for the default 2 MB test-thread stack on this box; do not
 read that as a regression.
 
-## 3. `attrib` codegen: release passes, debug trips a compiled-out assert
+## 3. `attrib` codegen: FIXED (release and debug)
 
-**Status: release-green, debug-red, root cause narrowed to one contradiction.**
+`tests::conformance_attrib::conformance_attrib` — the last red test — now
+passes in the debug profile CI uses (`cargo test ... --test cg_attrib` →
+`ok. 1 passed`) as well as release.
 
-`tests::conformance_attrib::conformance_attrib` runs `attrib.luau` with
-`CODEGEN = true` under a 512 MB thread. It has been red in CI since `b2e46717`
-made `luau_codegen_supported()` return true on x86_64; before that the whole
-native lowering path was unreachable dead code, so nothing executed it.
-
-### Fixed along the way (commit `ee5b21f1`)
+Four separate defects had to be fixed; the first three are in `ee5b21f1`, the
+last in `adb8183e`.
 
 1. **`IrLoweringA64::ir_lowering_a_64_int_op` / `..._uint_op` called
    themselves.** Upstream is `return function.intOp(op);`
    (`IrLoweringA64.cpp:4617`). Every lowering that read an integer constant
-   recursed until the stack overflowed. This was the actual cause of the
-   "unbounded recursion" that the earlier depth guards never caught, and it
-   is why the `wrapping_mul` panic looked like a recursion.
-2. **`CODEGEN_ASSERT` was unconditional.** Upstream picks the macro body with
-   the preprocessor and `LUAU_ASSERTENABLED` is only defined when `!NDEBUG`
-   (`Common.h:69`); in release it expands to `(void)sizeof(!!(expr))` and
-   never evaluates `expr`. Now gated the same way, including the hand-written
-   `assert!`s in `assembly_builder_a_64_place_i_12`.
-3. Wrapped the `int * sizeof(TValue)` products in the two const-prop sites and
-   in `GET_ARR_ADDR` lowering: C++ multiplies plain `int`s, where overflow is
-   UB and wraps in release, while Rust would panic first.
+   recursed until the stack overflowed. This was the real cause of the
+   "unbounded recursion" that several earlier depth-guard experiments failed
+   to catch, and it is why the `wrapping_mul` panic was mistaken for one.
+2. **`CODEGEN_ASSERT` was unconditional.** Upstream selects the macro body
+   with the preprocessor and `LUAU_ASSERTENABLED` is only defined when
+   `!NDEBUG` (`Common.h:69`); in release it is `(void)sizeof(!!(expr))` and
+   `expr` is never evaluated. Now gated the same way, including the
+   hand-written `assert!`s in `assembly_builder_a_64_place_i_12`.
+3. **`int * sizeof(TValue)` products overflowed in debug.** C++ multiplies
+   plain `int`s, where overflow is UB and wraps in release; Rust panics first.
+   Wrapped at the two const-prop sites and in the x64 `GET_ARR_ADDR` lowering.
+4. **`GET_ARR_ADDR` chose its addressing mode with a signed comparison.**
+   The decisive one. C++ compares
+   `intOp(OP_B(inst)) * sizeof(TValue) <= AssemblyBuilderA64::kMaxImmediate`
+   where the LHS is `int` and the RHS is `size_t`, so the LHS converts to
+   unsigned and a **negative** offset makes the test FALSE — C++ falls into
+   the temp-register path (`movn x16,#15` / `add x17,x17,x16`). The port
+   compared `i32 <= 4095`, true for negative offsets, so it took the immediate
+   path and hit `placeI12`'s `src2 >= 0 && src2 < (1 << 12)` check.
 
-Result: **`attrib` passes with codegen in a release build** (`cargo test
---release … --test cg_attrib` → `ok. 1 passed`).
-
-### What still fails (debug only)
-
-CI runs `cargo nextest` in a **debug** profile, so
-`LUAU_ASSERTENABLED == true` and `CODEGEN_ASSERT` *is* live. `attrib.luau`
-line 88–93 indexes a table with `2^31` and `-2^31`:
-
-```lua
-a[2^31] = 10; a[2^31+1] = 11; a[-2^31] = 12
-assert(a[2^31] == 10 and a[-2^31] == 12)
-```
-
-`TRY_NUM_TO_INDEX` legitimately folds `-2^31` to `i32::MIN` (C++ does the same:
-`value >= INT_MIN && value <= INT_MAX`), `SUB_INT -1` then wraps to
-`i32::MAX`, and `GET_ARR_ADDR` feeds that into
-`LOAD_DOUBLE ... offset 12`. Lowering takes the `intOp * sizeof(TValue) <=
-kMaxImmediate` branch, truncates to `u16` = 65520, and
-`CODEGEN_ASSERT(src2 >= 0 && src2 < (1 << 12))` in `placeI12` fires. C++ has
-the identical assert (`AssemblyBuilderA64.cpp:1430`).
-
-**The contradiction that is still open:** a C++ **debug** build with asserts
-enabled runs the same file with `--codegen` and succeeds:
-
-```
-/tmp/lm3/build/debug/luau --codegen attrib.luau   →  runs, rc=0
-```
-
-and `IrLoweringA64::tempAddr` (upstream) asserts
-`offset >= 0 && unsigned(offset / 4) <= kMaxImmediate`, so upstream cannot be
-reaching that `ADD` with a 128 MB offset. Since the fold is identical, the
-divergence must be in what const-prop does to `GET_ARR_ADDR`'s operand between
-translation and lowering — most likely the `checkArraySize` /
-`getCombinedArrayLoadOffsetOp` path in `OptimizeConstProp.cpp` (around 1222 and
-2615), which the port's
-`const_prop_state_get_combined_array_load_offset_op.rs` implements but which
-has not yet been traced for this specific shape.
-
-**Next step:** dump the IR (`luaur-compile` has a `codegenir` mode, and
-`getAssembly` with `include_ir`) for `a[-2^31] = 12` in *both* builds and diff
-the instruction stream around `GET_ARR_ADDR`/`LOAD_DOUBLE`. That will show
-which pass rewrites the operand in C++ and not in the port. Do not re-gate the
-assert to "fix" it — that hides a real divergence and makes debug less strict
-than upstream.
+The IR was *not* the divergence, which is worth recording because it is where
+the investigation naturally pointed: a debug C++ 745 `luau-compile --codegenir`
+emits exactly the same `GET_ARR_ADDR %21, 2147483647i` for `a[-2^31] = 12`,
+after the same `TRY_NUM_TO_INDEX`/`SUB_INT` folds. Diffing the IR would never
+have found it; diffing the *lowered assembly* (`--codegenasm --target=a64`)
+did, in one step. Use that first next time a lowering disagrees.
 
 ### Notes on method (things that wasted time)
 

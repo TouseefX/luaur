@@ -344,6 +344,13 @@ pub mod FFlag {
     // (which never call `set_all_flags`) see a `FASTCALL` for a builtin their
     // committed bytecode expectations predate.
     crate::LUAU_FASTFLAGVARIABLE!(LuauCompileTableBuiltinsCreateClear);
+
+    // VM/src/lstrlib.cpp (upstream release/745, #2981 / #2988). Both ship as
+    // *dynamic* fast flags defaulting to `false` upstream - they are only on in
+    // Roblox. Declared here with the same default; `set_all_flags(true)` (the
+    // CLI path) turns them on, matching how the reference CLI is configured.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauOptimizeStringGsub);
+    crate::LUAU_FASTFLAGVARIABLE!(LuauOptimizeStringSplit);
     // Compiler/src/Builtins.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerFastcalls);
     // VM/src/lintlib.cpp

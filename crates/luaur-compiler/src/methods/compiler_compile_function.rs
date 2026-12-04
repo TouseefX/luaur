@@ -156,12 +156,12 @@ impl Compiler {
             // into the proto right after the feedback vector.
             let mut cost_model_for_proto: u64 = 0;
             if (*protoflags & 8) != 0 {
+                // C++ passes the `builtins` member to `modelCost`, not
+                // `builtinsFold`, so this is valid even when folding is off.
                 cost_model_for_proto = model_cost_ast_node_ast_local_usize_dense_hash_map_ast_expr_call_i32_dense_hash_map_ast_expr_constant(
                     func_ref.body as *mut AstNode,
                     func_ref.args.data as *const _,
                     func_ref.args.size,
-                    // C++ passes the `builtins` member here, not `builtinsFold`,
-                    // so this is valid even when folding is disabled.
                     &self.builtins,
                     &self.constants,
                 );
@@ -186,12 +186,12 @@ impl Compiler {
                 && !self.getfenv_used
                 && !self.setfenv_used
             {
+                // C++ passes the `builtins` member to `modelCost`, not
+                // `builtinsFold`, so this is valid even when folding is off.
                 let cost_model = model_cost_ast_node_ast_local_usize_dense_hash_map_ast_expr_call_i32_dense_hash_map_ast_expr_constant(
                     func_ref.body as *mut AstNode,
                     func_ref.args.data as *const _,
                     func_ref.args.size,
-                    // C++ passes the `builtins` member here, not `builtinsFold`,
-                    // so this is valid even when folding is disabled.
                     &self.builtins,
                     &self.constants,
                 );

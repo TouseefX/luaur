@@ -120,6 +120,13 @@ jobs:
           # the 64 KB a check-run annotation can carry. Write them into the run
           # summary instead, which has no such limit and renders in the UI.
           grep -E "left: |right: " nextest.log > snapshots.txt || true
+          # Also echo it to stdout, wrapped, so it shows up in the job log where
+          # it can be read in chunks without downloading the artifact.
+          if [ -s snapshots.txt ]; then
+            echo "===== SNAPSHOT DIFFS BEGIN ====="
+            fold -s -w 110 snapshots.txt
+            echo "===== SNAPSHOT DIFFS END ====="
+          fi
           if [ -s snapshots.txt ]; then
             {
               echo "## Snapshot diffs"

@@ -153,53 +153,123 @@ did, in one step. Use that first next time a lowering disagrees.
 * `output_binary` is `false` in the port's harness vs `true` upstream. No
   observable difference found; still worth aligning.
 
-## 4. Compiler: the chunk scope is never popped, so top-level locals count forever
+## 4. Compiler: no register reuse, so dead locals keep counting toward the 200 limit
 
-**Live parity bug.** A chunk with roughly 200 top-level `local function`
-declarations fails to compile:
+**Live parity bug.** The port rejects any function with 200 simultaneously
+*pushed* locals; C++ Luau rejects only 200 simultaneously *live* ones, because
+it releases each local as soon as its last use is behind the current
+statement. So a chunk of 200+ short-lived locals fails here and compiles
+upstream:
 
-```
+```lua
 local function q0() return 0 end   -- x 200
 ```
 
-| | 197 fns | 198 | 250 | 400 |
-| --- | --- | --- | --- | --- |
-| luaur | ok | ok | **fails** | **fails** |
-| C++ Luau 0.746 | ok | ok | ok | ok |
+The divergence is **not** restricted to the chunk's top level (an earlier
+revision of this note claimed that, and it is wrong — a `do ... end` block is
+popped correctly by the port and still fails):
 
-C++ Luau compiles 1000 sequential `local foo{i} = ...` lines (its test
-`NoLimitOnReusedLocals`). Detailed reproducer and the CI evidence are below.
+| program (400 of each) | C++ 0.746 | luaur |
+| --- | --- | --- |
+| `local vN = ...` at chunk top | ok | **fails** |
+| `local vN = ...` inside a function body | ok | **fails** |
+| `local function qN()` inside `do ... end` | ok | **fails** |
+| `local function qN()` at chunk top | ok | **fails** |
+| 199 live functions, all called | ok | ok |
+| 200 live functions, all called | **fails** | fails |
+
+The last two rows matter: the 200-limit *threshold* is right, and the port's
+hard-stop matches upstream even for genuinely-live locals. Only the early
+release is missing.
 
 ### Root cause
 
-Luau's limit is 200 live locals per function. Upstream enforces it in
-`pushLocal` against `activeLocals`, which it decrements in `releaseLocal` and
-in the `else` branch of `popLocals`. The port matches upstream's `popLocals`
-`else` branch exactly, and `push_local`/`pop_locals` are the only two places
-it allocates and releases — so a counter there would be perfectly balanced
-and would change nothing.
+`pushLocal` gates on `activeLocals`, which `releaseLocal` decrements. The port
+translated `popLocals` but not `releaseLocal`/`popStatLocals`/`tryReuseLocalReg`,
+so `activeLocals` would always equal `local_stack.len()` — there is nothing to
+decrement it. A first attempt at exactly that (a counter bumped in
+`push_local` and dropped in `pop_locals`) was therefore a no-op in disguise and
+has been **reverted**; `f200` still failed. The missing piece is the release
+pass, not the counter.
 
-The actual divergence is scope lifetime. A `local function` name local is
-pushed in `compileStat` and released when the enclosing block is popped. The
-port never pops the **chunk's** top-level block, so every top-level name
-local stays live for the whole chunk. Upstream's effective limit with default
-flags is `localStack.size() >= 200`, which is the same rule — but its stack
-keeps shrinking as blocks are popped, and the port's does not.
+### The fast-flag question, answered (was blocking this fix)
 
-A first attempt at this fix ("gate on `activeLocals`") was **wrong** and has
-been reverted: with only `push_local`/`pop_locals` to bump it, the counter
-tracks `local_stack.len()` exactly, so `f200` still failed.
+Earlier notes said the flag default "could not be confirmed". It can be, and it
+is not a fast-flag problem at all. `LUAU_FASTFLAGVARIABLE` really does default
+to `false` (`Common/include/Luau/Common.h:139`), **but every CLI entry point
+calls `setLuauFlagsDefault()`**, which turns on *every* flag whose name starts
+with `Luau` (`CLI/src/Flags.cpp:42`):
 
-### What a correct fix needs
+```cpp
+for (Luau::FValue<bool>* flag = Luau::FValue<bool>::list; flag; flag = flag->next)
+    if (strncmp(flag->name, "Luau", 4) == 0 && !Luau::isAnalysisFlagExperimental(flag->name))
+        flag->value = true;
+```
 
-Port `closeLocals`/`popLocals` at the chunk boundary so the top-level block's
-locals are released, matching upstream. Upstream gates the per-statement
-release (`popStatLocals`, via `LuauCompileReuseLocalRegs`) behind a fast flag
-whose default could not be confirmed from source: it is declared
-`LUAU_FASTFLAGVARIABLE` (default false), yet the reference binary compiles
-1000+ sequential locals — so the flag's runtime value, or a second release
-path, needs pinning down against a build with assertions enabled before
-porting. That is the first step, not the edit.
+So `LuauCompileReuseLocalRegs` and `LuauCompileReuseLowersLimit` are **both
+`true` in the reference binary**, and the shipping configuration is:
+
+* limit is checked against `activeLocals`, not `localStack.size()`
+  (`Compiler.cpp:5268`);
+* `popStatLocals` runs before every statement of every block, releasing locals
+  whose last use is over (`Compiler.cpp:5046`, `:528`);
+* `releaseLocal` decrements `activeLocals` (`:5364`).
+
+Confirmed on the reference binary, which is what the port has to match
+(`local vN = N` with a constant is *not* a reproducer — the locals are
+redundant and dropped by `areLocalsRedundant`, so both engines accept an
+arbitrary number; use `= ...` to keep them):
+
+| program, 400 locals each | C++ 0.746 | luaur |
+| --- | --- | --- |
+| `local vN = ...` at chunk top | **ok** | fails |
+| `local vN = ...` in a function body | **ok** | fails |
+| `local function qN()` in `do ... end` | **ok** | fails |
+| `local function qN()` at chunk top | **ok** | fails |
+| `local vN = N` (constant, folded) | ok | ok |
+| 199 functions, all called | ok | ok |
+| 200 functions, all called | **fails** (assertion abort) | fails |
+
+The 200-live-local limit is therefore *correct* in the port — the divergence is
+purely that the port has none of the early-release machinery, so a local that
+is dead after its statement still occupies a slot forever. C++ is not exempt
+from the limit; it just stops counting what is already dead.
+
+### What a correct fix needs — and why it splits in two
+
+The upstream code under `LuauCompileReuseLocalRegs` does two separable things,
+and only the first one is about the limit:
+
+**(a) Limit accounting.** Port `activeLocals` + `releaseLocal`
+(`Compiler.cpp:5364`) + `popStatLocals` (`:5459`, called before each statement
+at `:5046` and `:528`), with `Variable` gaining `last_used`, `owner` and
+`non_lexical_use` (`ValueTracking.h:26`, filled at `ValueTracking.cpp:33-145`)
+and `push_local` gating on `active_locals` (`:5268`). On its own this lifts the
+200-local ceiling, and it does not move registers — but it does **not** fix
+the reproducers in the table above, because allocation is capped at 255
+registers separately and `alloc_reg` is monotonic, so 400 top-level locals
+still run out of registers. Verified: the reference binary aborts on 400
+`local vN = ...` with `LuauCompileReuseLocalRegs=false`, and accepts it with
+the flag on.
+It also changes debug/type-info output even when registers are unchanged, since
+`popLocals` records a local's end pc at release time rather than only at block
+exit (`:5427`).
+
+**(b) Register reuse.** `tryReuseLocalReg` (`:5572`) hands the freed register
+to the *next* `local x = expr` / `local function` (`:5189`, `:4392`), and
+`popLocals` drops released registers out of `freeLocalRegs` (`:5393`). This is
+the piece that keeps the register count bounded, and it can shift a register or
+elide a `MOVE` for ordinary programs.
+
+**Both are required.** (a) alone gets `local function` × 250 compiling (250
+registers fit under 255); anything that needs more than 255 registers, and
+every plain-local reproducer, needs (b) as well. Since (b) changes emitted
+bytecode for ordinary code, the honest unit of work is the whole
+`LuauCompileReuseLocalRegs` port landed together with re-baselined conformance
+and roundtrip tests — not a slice of it at the end of a green branch.
+
+The reverted attempt was a counter with no `releaseLocal` behind it, i.e. (a)
+minus the only piece that makes it mean anything.
 
 ### Fixed along the way (independent of the above)
 

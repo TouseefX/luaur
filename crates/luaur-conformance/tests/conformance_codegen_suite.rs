@@ -192,11 +192,6 @@ fn run_fixture(name: &str, codegen: bool) {
 
     let _flags = apply_flags(name);
 
-    // EXPERIMENT: upstream CI also runs -O2 (build.yml:53).
-    unsafe {
-        luaur_conformance::functions::run_conformance::OPTIMIZATION_LEVEL = 2;
-    }
-
     let dir = source_dir();
     std::env::set_var("LUAU_CONFORMANCE_SOURCE_DIR", &dir);
 

@@ -90,7 +90,10 @@ fn source_dir() -> PathBuf {
 /// convenience switch: the run is known to fail on the allocator teardown
 /// assert, and the fix is a refactor rather than a patch.
 fn codegen_suite_enabled() -> bool {
-    matches!(std::env::var("LUAU_CODEGEN_CONFORMANCE").as_deref(), Ok("1"))
+    matches!(
+        std::env::var("LUAU_CODEGEN_CONFORMANCE").as_deref(),
+        Ok("1")
+    )
 }
 
 /// Fixtures whose generated test sets non-default flags before calling
@@ -117,13 +120,22 @@ fn apply_flags(name: &str) -> Vec<ScopedFastFlag> {
     let mut guards = Vec::new();
     match name {
         "classes" => {
-            guards.push(ScopedFastFlag::new(&FFlag::DebugLuauUserDefinedClasses, true));
-            guards.push(ScopedFastFlag::new(&FFlag::DebugLuauUserDefinedClassesRuntime, true));
+            guards.push(ScopedFastFlag::new(
+                &FFlag::DebugLuauUserDefinedClasses,
+                true,
+            ));
+            guards.push(ScopedFastFlag::new(
+                &FFlag::DebugLuauUserDefinedClassesRuntime,
+                true,
+            ));
             guards.push(ScopedFastFlag::new(&FFlag::LuauEmitCallFeedback, true));
         }
         "integers" | "integers_regspill" => {
             guards.push(ScopedFastFlag::new(&FFlag::LuauCodegenBufferInteger, true));
-            guards.push(ScopedFastFlag::new(&FFlag::LuauCodegenFixBufferLenCheck, true));
+            guards.push(ScopedFastFlag::new(
+                &FFlag::LuauCodegenFixBufferLenCheck,
+                true,
+            ));
         }
         "iter" => {
             guards.push(ScopedFastFlag::new(&FFlag::LuauYieldIter2, true));
@@ -133,7 +145,10 @@ fn apply_flags(name: &str) -> Vec<ScopedFastFlag> {
         }
         "native" => {
             guards.push(ScopedFastFlag::new(&FFlag::DebugLuauAbortingChecks, true));
-            guards.push(ScopedFastFlag::new(&FFlag::LuauCodegenFixBufferLenCheck, true));
+            guards.push(ScopedFastFlag::new(
+                &FFlag::LuauCodegenFixBufferLenCheck,
+                true,
+            ));
         }
         "udata_direct" => {
             guards.push(ScopedFastFlag::new(&FFlag::LuauUdataDirectAccess6, true));
@@ -147,7 +162,9 @@ fn apply_flags(name: &str) -> Vec<ScopedFastFlag> {
 }
 
 /// Fixtures that need a C setup function registered on the state.
-fn setup_for(name: &str) -> Option<unsafe extern "C" fn(*mut luaur_vm::records::lua_state::lua_State)> {
+fn setup_for(
+    name: &str,
+) -> Option<unsafe extern "C" fn(*mut luaur_vm::records::lua_state::lua_State)> {
     match name {
         "integers" | "integers_regspill" | "native" => {
             Some(luaur_conformance::functions::setup_native_helpers::setup_native_helpers)
@@ -310,7 +327,60 @@ conformance_codegen_suite!(
 /// list so the drift guard below can compare it against the directory;
 /// generated from the same table, so it cannot disagree with the tests.
 const FIXTURE_NAMES: &[&str] = &[
-    "apicalls", "assert", "attrib", "basic", "bitwise", "buffers", "calls", "classes", "clear", "closure", "constructs", "coroutine", "coverage", "cyield", "datetime", "debug", "debugger", "errors", "events", "exceptions", "explicit_type_instantiations", "gc", "ifelseexpr", "integers", "integers_regspill", "interrupt", "iter", "iter_fenv", "literals", "locals", "math", "move", "native", "native_integer_spills", "native_types", "native_userdata", "ndebug_upvalues", "pcall", "pm", "safeenv", "sort", "strconv", "stringinterp", "strings", "tables", "tmerror", "tpack", "types", "udata_direct", "userdata", "utf8", "vararg", "vector", "vector_library",
+    "apicalls",
+    "assert",
+    "attrib",
+    "basic",
+    "bitwise",
+    "buffers",
+    "calls",
+    "classes",
+    "clear",
+    "closure",
+    "constructs",
+    "coroutine",
+    "coverage",
+    "cyield",
+    "datetime",
+    "debug",
+    "debugger",
+    "errors",
+    "events",
+    "exceptions",
+    "explicit_type_instantiations",
+    "gc",
+    "ifelseexpr",
+    "integers",
+    "integers_regspill",
+    "interrupt",
+    "iter",
+    "iter_fenv",
+    "literals",
+    "locals",
+    "math",
+    "move",
+    "native",
+    "native_integer_spills",
+    "native_types",
+    "native_userdata",
+    "ndebug_upvalues",
+    "pcall",
+    "pm",
+    "safeenv",
+    "sort",
+    "strconv",
+    "stringinterp",
+    "strings",
+    "tables",
+    "tmerror",
+    "tpack",
+    "types",
+    "udata_direct",
+    "userdata",
+    "utf8",
+    "vararg",
+    "vector",
+    "vector_library"
 ];
 
 /// Guard against the fixture list and the fixture directory drifting apart:

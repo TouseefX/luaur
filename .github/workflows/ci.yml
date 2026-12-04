@@ -114,45 +114,62 @@ jobs:
         shell: bash
         run: |
           test -f nextest.log || { echo "::error::nextest.log was not produced"; exit 0; }
-          # `failure-output=immediate` prints the panic message on the lines
-          # right after the test header, so keep the surrounding window too.
-          # Snapshot failures are multi-kilobyte `left:`/`right:` pairs, far past
-          # what a check-run annotation can carry, and the log reader has no way
-          # to fetch the artifact. Emit one compact, delimiter-tagged record per
-          # pair so it can be read back and applied mechanically.
-          if [ -f nextest.log ]; then
-            python3 - <<'PYEOF' || true
-import json, re
 
-tests = []
-cur = None
-for line in open("nextest.log", errors="replace"):
-    s = line.rstrip("\n")
-    m = re.search(r"FAIL \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$", s)
-    if m:
-        cur = {"test": m.group(1), "pairs": []}
-        tests.append(cur)
-        continue
-    m = re.match(r"\s*(left|right): (.*)$", s)
-    if m and cur is not None:
-        side, val = m.groups()
-        if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
-            val = val[1:-1]
-        if side == "left":
-            cur["pairs"].append({"left": val})
-        elif cur["pairs"] and "right" not in cur["pairs"][-1]:
-            cur["pairs"][-1]["right"] = val
+          # `failure-output=immediate` prints the panic message right after the
+          # test header, so keep the surrounding window too.
+          #
+          # Snapshot failures are multi-kilobyte `left:`/`right:` pairs: too big
+          # for a check-run annotation (those past 64 KB are dropped) and the
+          # artifact is not reachable from wherever these runs get inspected.
+          # Emit one compact, delimiter-tagged record per pair instead, so the
+          # diff can be read back and applied mechanically.
+          #
+          # The summariser is a separate file rather than an inline heredoc: a
+          # column-0 line inside `run: |` would end the YAML block scalar, and
+          # nesting it confuses the block's indentation.
+          cat > summarize.py <<'PYEOF'
+          import json, re
 
-for t in tests:
-    for i, pair in enumerate(t["pairs"]):
-        print("SNAPREC " + json.dumps({"test": t["test"], "i": i, **pair}))
-print("SNAPCOUNT " + json.dumps({"tests": len(tests),
-                                "pairs": sum(len(t["pairs"]) for t in tests),
-                                "names": [t["test"] for t in tests]}))
-PYEOF
-          fi
+          tests = []
+          cur = None
+          fail_re = re.compile(r"FAIL \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
+          side_re = re.compile(r"\s*(left|right): (.*)$")
+
+          for line in open("nextest.log", errors="replace"):
+              text = line.rstrip()
+              m = fail_re.search(text)
+              if m:
+                  cur = {"test": m.group(1), "pairs": []}
+                  tests.append(cur)
+                  continue
+              m = side_re.match(text)
+              if not m or cur is None:
+                  continue
+              side, val = m.groups()
+              if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+                  val = val[1:-1]
+              if side == "left":
+                  cur["pairs"].append({"left": val})
+              elif cur["pairs"] and "right" not in cur["pairs"][-1]:
+                  cur["pairs"][-1]["right"] = val
+
+          for t in tests:
+              for i, pair in enumerate(t["pairs"]):
+                  rec = {"test": t["test"], "i": i}
+                  rec.update(pair)
+                  print("SNAPREC " + json.dumps(rec))
+          print("SNAPCOUNT " + json.dumps({
+              "tests": len(tests),
+              "pairs": sum(len(t["pairs"]) for t in tests),
+              "names": [t["test"] for t in tests],
+          }))
+          PYEOF
+          python3 summarize.py || true
+
           # Keep the plain failure lines (not the long payloads) for annotations.
-          grep -E -A6 "^[[:space:]]+FAIL \\[|^[[:space:]]+Summary|panicked at|^error: " nextest.log \
+          ANSI='s/\x1b\[[0-9;]*m//g'
+          sed -e "$ANSI" nextest.log \
+            | grep -E -A6 "^[[:space:]]+FAIL \[|^[[:space:]]+Summary|panicked at|^error: " \
             | grep -v -E "left: |right: " > failed.log || true
           n=0
           while IFS= read -r line; do
@@ -160,8 +177,6 @@ PYEOF
             [ "$n" -gt 20 ] && break
             echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
-          exit 0
-
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

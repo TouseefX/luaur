@@ -47,7 +47,7 @@ const EXPLICITLY_DISALLOWED_METAMETHODS: &[&str] =
     &["__index", "__newindex", "__mode", "__metatable", "__type"];
 
 impl Parser {
-    pub fn parse_class_stat(&mut self, start: &Location, exported: bool) -> *mut AstStat {
+    pub fn parse_class_stat(&mut self, start: &Location, exported: bool, open: bool) -> *mut AstStat {
         luaur_common::LUAU_ASSERT!(FFlag::DebugLuauUserDefinedClasses.get());
         let name_opt = self.parse_name_opt("type name");
 
@@ -240,6 +240,7 @@ impl Parser {
                 name_local,
                 copied_declarations,
                 exported,
+                open,
             )) as *mut AstStat
         };
 

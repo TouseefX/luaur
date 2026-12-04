@@ -14,6 +14,7 @@ impl AstStatClass {
         name: *mut AstLocal,
         members: AstArray<AstClassMember>,
         exported: bool,
+        open: bool,
     ) -> Self {
         LUAU_ASSERT!(luaur_common::FFlag::DebugLuauUserDefinedClasses.get());
         Self {
@@ -27,6 +28,7 @@ impl AstStatClass {
             name,
             members,
             exported,
+            open,
         }
     }
 }
@@ -37,6 +39,7 @@ pub extern "C" fn ast_stat_class_ast_stat_class(
     name: *mut AstLocal,
     members: AstArray<AstClassMember>,
     exported: bool,
+    open: bool,
 ) -> AstStatClass {
-    AstStatClass::new(location, name, members, exported)
+    AstStatClass::new(location, name, members, exported, open)
 }

@@ -83,7 +83,26 @@ impl Parser {
         if luaur_common::FFlag::DebugLuauUserDefinedClasses.get()
             && ident.operator_eq_c_char(c"class".as_ptr())
         {
-            return self.parse_class_stat(&start, false);
+            return self.parse_class_stat(&start, false, false);
+        } else if luaur_common::FFlag::DebugLuauUserDefinedClasses.get()
+            && ident.operator_eq_c_char(c"open".as_ptr())
+        {
+            // Mirrors Parser.cpp:500-507.
+            let current = self.lexer.current();
+            if current.r#type != Type::Name
+                || !AstName::ast_name_c_char(unsafe { current.data.name })
+                    .operator_eq_c_char(c"class".as_ptr())
+            {
+                return self.report_stat_error(
+                    unsafe { (*expr).base.location },
+                    self.copy_initializer_list_t(&[expr]),
+                    self.copy_initializer_list_t::<*mut AstStat>(&[]),
+                    "Incomplete statement: expected a class definition after 'open'",
+                );
+            }
+
+            self.next_lexeme(); // consume `class`
+            return self.parse_class_stat(&start, false, true);
         }
 
         if ident.operator_eq_c_char(c"export".as_ptr()) {
@@ -94,10 +113,13 @@ impl Parser {
                 let is_const = current.r#type == Type::Name
                     && AstName::ast_name_c_char(unsafe { current.data.name })
                         .operator_eq_c_char(c"const".as_ptr());
+                // Upstream also accepts `export open class` here (:523).
                 let is_class = luaur_common::FFlag::DebugLuauUserDefinedClasses.get()
                     && current.r#type == Type::Name
-                    && AstName::ast_name_c_char(unsafe { current.data.name })
-                        .operator_eq_c_char(c"class".as_ptr());
+                    && (AstName::ast_name_c_char(unsafe { current.data.name })
+                        .operator_eq_c_char(c"class".as_ptr())
+                        || AstName::ast_name_c_char(unsafe { current.data.name })
+                            .operator_eq_c_char(c"open".as_ptr()));
 
                 if is_local || is_function || is_const || is_class {
                     return self.parse_export_value(
@@ -125,7 +147,29 @@ impl Parser {
                     .operator_eq_c_char(c"class".as_ptr())
             {
                 self.next_lexeme();
-                return self.parse_class_stat(&start, true);
+                return self.parse_class_stat(&start, true, false);
+            } else if luaur_common::FFlag::DebugLuauUserDefinedClasses.get()
+                && AstName::ast_name_c_char(unsafe { self.lexer.current().data.name })
+                    .operator_eq_c_char(c"open".as_ptr())
+            {
+                // Mirrors Parser.cpp:546: `export open class Foo`.
+                self.next_lexeme(); // consume `open`
+
+                let current = self.lexer.current();
+                if current.r#type != Type::Name
+                    || !AstName::ast_name_c_char(unsafe { current.data.name })
+                        .operator_eq_c_char(c"class".as_ptr())
+                {
+                    return self.report_stat_error(
+                        unsafe { (*expr).base.location },
+                        self.copy_initializer_list_t(&[expr]),
+                        self.copy_initializer_list_t::<*mut AstStat>(&[]),
+                        "Incomplete statement: expected a class definition after 'open'",
+                    );
+                }
+
+                self.next_lexeme(); // consume `class`
+                return self.parse_class_stat(&start, true, true);
             } else if self.lexer.current().r#type == Type::Name
                 && AstName::ast_name_c_char(unsafe { self.lexer.current().data.name })
                     .operator_eq_c_char(c"type".as_ptr())

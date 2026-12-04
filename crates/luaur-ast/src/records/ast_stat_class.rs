@@ -10,6 +10,8 @@ pub struct AstStatClass {
     pub name: *mut AstLocal,
     pub members: AstArray<AstClassMember>,
     pub exported: bool,
+    /// `open class Foo` — mirrors `AstStatClass::open` (Ast.h:1205).
+    pub open: bool,
 }
 
 impl crate::rtti::AstNodeClass for AstStatClass {

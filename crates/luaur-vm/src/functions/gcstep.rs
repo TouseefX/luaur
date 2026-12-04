@@ -53,12 +53,6 @@ pub unsafe fn gcstep(l: *mut lua_State, limit: usize) -> usize {
             LUAU_ASSERT!((*g).gcstate as i32 == GCSsweep);
         }
         GCSsweep => {
-            if std::env::var("LUAUR_GC_DEBUG").is_ok() {
-                eprintln!(
-                    "GCDBG sweep weak-list-head={:?} gray={:?} grayagain={:?}",
-                    (*g).weak, (*g).gray, (*g).grayagain
-                );
-            }
             while !(*g).sweepgcopage.is_null() && cost < limit {
                 let next = luaM_getnextpage((*g).sweepgcopage);
                 let steps = sweepgcopage(l, (*g).sweepgcopage);

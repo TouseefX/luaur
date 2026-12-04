@@ -109,7 +109,6 @@ jobs:
         shell: bash
         env:
           # TEMPORARY GC diagnostic -- remove with the instrumentation commit.
-          LUAUR_GC_DEBUG: "1"
           LUAUR_GC_PROBE: "1"
         # nextest's failure list is only visible in the job log, so publish it
         # from a separate step. Keep this step minimal: `run:` executes under
@@ -215,13 +214,11 @@ jobs:
           done < failed.log
       - name: TEMP gc probe dump
         # TEMPORARY -- remove with the gc instrumentation commit.
-        # Printed into the job log (not an artifact) so the text is readable
-        # without unzipping: nextest truncates captured stderr to a few lines.
         if: always()
         shell: bash
         run: |
           echo "===== GC PROBE BEGIN ====="
-          cat /tmp/luaur_gc_probe.log || echo "(no probe log)"
+          grep -a -o 'PROBE|[^"]*' nextest.log || echo "(no probe output)"
           echo "===== GC PROBE END ====="
 
       - name: Upload nextest log

@@ -54,6 +54,10 @@ jobs:
       # even though nextest only compiles test targets.
       - id: build
         name: Build workspace
+        # Explicit shell: the default shell on the Windows runners is
+        # PowerShell, which rejects the `set -o pipefail` / `tee` pipeline
+        # below outright and never reaches cargo.
+        shell: bash
         # `--message-format=short` keeps the log skimmable: without it the few
         # errors are buried under thousands of warnings from the other crates.
         run: |
@@ -65,6 +69,7 @@ jobs:
       - name: Report build errors
         if: always()
         continue-on-error: true
+        shell: bash
         run: |
           test -f build.log || exit 0
           # Strip ANSI escapes: cargo colours the "error" token, so a plain

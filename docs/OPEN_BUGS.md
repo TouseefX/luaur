@@ -94,6 +94,42 @@ This wants a runnable C++ oracle with assertions enabled
 (`make config=debug` + `--codegen`) to compare IR dumps, which the reference
 build here does not provide.
 
+## 1a. `class` is only a partial port: five of six opcodes have no VM
+
+Found when the 0.746 `classes.luau` fixture was adopted and failed on the
+first line it reached. Chasing that surfaced the larger fact:
+
+| 0.746 class opcode | in the port's opcode enum | executed by the port's VM |
+| --- | --- | --- |
+| `LOP_NEWCLASSMEMBER` | yes | yes |
+| `LOP_NEWCLASS` | **no** | **no** |
+| `LOP_CONSTRUCT` | **no** | **no** |
+| `LOP_FINCONSTRUCT` | **no** | **no** |
+| `LOP_GETPRIVATEFIELD` | **no** | **no** |
+| `LOP_SETPRIVATEFIELD` | **no** | **no** |
+
+`LuauOpcode` does not contain the missing five at all, so the compiler cannot
+emit them and the VM could not decode them. There is no
+`luaR_tryconstructobject`, and no constructor path in `luau_precall`.
+
+What the port does instead: the compiler emits `LOADKX` with a
+class-shape constant and the whole class is materialised at **load** time in
+`loadsafe.rs` via `lua_r_newclass`. That is not what upstream executes --
+upstream emits `LOP_NEWCLASS` at runtime and builds instances through
+`LOP_CONSTRUCT`/`LOP_FINCONSTRUCT` -- so the two agree only on the subset of
+class behaviour the older fixture happened to exercise.
+
+Practical consequence: 0.746's `classes.luau` (68 class declarations, 1596
+lines) cannot be adopted until the class VM is ported. Restoring the fixture
+without that work would leave `main` permanently red, so the refresh is held
+back and only the parts that stand on their own are landed.
+
+`open class` parsing **is** landed (`2010979b`): `AstStatClass::open`, the
+`parseClassStat` parameter and the three entry points all match upstream. The
+field is currently unread because both of its consumers -- the `LOP_NEWCLASS`
+C operand (Compiler.cpp:1822) and `ClassType::isOpen`
+(ConstraintGenerator.cpp:1352) -- are behind the missing VM work.
+
 ## 1b. The JIT is never exercised by the conformance suite
 
 Found while re-checking bug 1. Upstream's `luau-tests` takes a `--codegen`

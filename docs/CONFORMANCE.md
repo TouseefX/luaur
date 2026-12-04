@@ -7,6 +7,19 @@ worth more than a blanket "perfect port."
 ## Upstream baseline
 
 - **Source:** [luau-lang/luau](https://github.com/luau-lang/luau) at commit `8f33df9`.
+
+  > **Fixture drift (live).** The conformance scripts in this tree are *not*
+  > the 0.746 ones. Measured against tag `0.746`: 20 of 54 files differ, always
+  > in the same direction (upstream larger), and 273 upstream assertions are
+  > absent -- 126 in `classes.luau`, 46 in `coroutine.luau`, 29 in
+  > `integers.luau`. Five fixtures (`coroutinehost`, `iflocal`, `jit_inliner`,
+  > `promotion`, `whilelocal`) are not present at all.
+  >
+  > Adopting the real 0.746 set is blocked on the class VM: `classes.luau`
+  > needs `LOP_NEWCLASS`/`CONSTRUCT`/`FINCONSTRUCT`, five of six class opcodes
+  > that the port does not implement (see bug 1a in `OPEN_BUGS.md`). The
+  > "293/293" below therefore means 293 tests against the *older* fixture set,
+  > not against 0.746.
 - **Translated subsystems:** `Ast`, `Compiler`, `Bytecode`, `CodeGen`, `VM`, `Analysis`,
   `Common`, `Config`, `Require`, and the `CLI` tools — ~205k lines of C++17 (excluding tests).
 

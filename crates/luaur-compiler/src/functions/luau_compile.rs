@@ -47,37 +47,9 @@ pub fn luau_compile(
                 bcb.get_bytecode().clone()
             })) {
                 Ok(bc) => bc,
-                Err(payload) => {
-                    // `CompileError::raise` throws its payload with `panic_any`,
-                    // so a compile error arrives here as a `CompileError`, not
-                    // as a string. Reporting a generic ":0: compilation failed"
-                    // discarded which limit or construct actually failed, which
-                    // is why an "out of local registers" divergence could hide
-                    // behind an unhelpful message. Surface the real text.
-                    let msg = payload
-                        .downcast_ref::<crate::records::compile_error::CompileError>()
-                        .map(|e| {
-                            alloc::format!(
-                                ":{}: {}",
-                                e.get_location().begin.line + 1,
-                                e.message()
-                            )
-                        })
-                        .or_else(|| {
-                            payload
-                                .downcast_ref::<&str>()
-                                .map(|s| alloc::string::ToString::to_string(*s))
-                        })
-                        .or_else(|| {
-                            payload
-                                .downcast_ref::<alloc::string::String>()
-                                .cloned()
-                        });
-                    let error = match msg {
-                        Some(m) => m,
-                        None => alloc::string::ToString::to_string(":0: compilation failed"),
-                    };
-                    BytecodeBuilder::get_error(&error)
+                Err(_) => {
+                    let error = ":0: compilation failed";
+                    BytecodeBuilder::get_error(error)
                 }
             }
         } else {

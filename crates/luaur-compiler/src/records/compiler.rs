@@ -58,16 +58,6 @@ pub struct Compiler {
     pub getfenv_used: bool,
     pub setfenv_used: bool,
     pub local_stack: Vec<*mut AstLocal>,
-    /// C++ `Compiler::activeLocals`: the number of locals currently *live*.
-    ///
-    /// `local_stack` alone is not the right thing to gate the 200-local limit
-    /// on: a local can be released without its scope being popped (notably a
-    /// top-level `local function` name, released at the end of the
-    /// declaration). Upstream gates on this counter, so a chunk that declares
-    /// and drops locals in sequence is unbounded. Incremented in `push_local`,
-    /// decremented in `pop_locals` — the only two places the port allocates and
-    /// releases locals.
-    pub active_locals: usize,
     pub upvals: Vec<*mut AstLocal>,
     pub loop_jumps: Vec<LoopJump>,
     pub loops: Vec<Loop>,

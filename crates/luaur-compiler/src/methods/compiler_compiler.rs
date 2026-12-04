@@ -58,7 +58,6 @@ impl Compiler {
             getfenv_used: false,
             setfenv_used: false,
             local_stack: Vec::new(),
-            active_locals: 0,
             upvals: Vec::new(),
             loop_jumps: Vec::new(),
             loops: Vec::new(),

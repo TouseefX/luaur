@@ -8,13 +8,7 @@ const K_MAX_LOCAL_COUNT: usize = 200;
 
 impl Compiler {
     pub fn push_local(&mut self, local: *mut AstLocal, reg: u8, allocpc: u32) {
-        // C++ gates on `activeLocals` (`localStack.size()` only when
-        // LuauCompileReuseLowersLimit is off). Counting live locals rather than
-        // stack depth is what lets a chunk release a local without popping the
-        // scope and stay under the limit — upstream has a test for exactly this
-        // (`NoLimitOnReusedLocals`). Gating on `local_stack.len()` made any
-        // chunk with ~200 top-level `local function` declarations fail.
-        if self.active_locals >= K_MAX_LOCAL_COUNT {
+        if self.local_stack.len() >= K_MAX_LOCAL_COUNT {
             let local_ref = unsafe { &*local };
             let name = unsafe { core::ffi::CStr::from_ptr(local_ref.name.value) }.to_string_lossy();
             CompileError::raise(
@@ -27,7 +21,6 @@ impl Compiler {
         }
 
         self.local_stack.push(local);
-        self.active_locals += 1;
 
         let debugpc = unsafe { (*self.bytecode).get_debug_pc() };
         let l = self.locals.get_or_insert(local);

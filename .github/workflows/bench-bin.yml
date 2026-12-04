@@ -125,3 +125,71 @@ jobs:
             "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
             HEAD:refs/heads/ci-dist-${{ matrix.variant }}
           echo "published ci-dist-${{ matrix.variant }}"
+
+  # Builds the reference C++ Luau CLI and publishes it to `ci-dist-cppluau`.
+  #
+  # This exists so any "luaur is faster than C++ Luau" claim is measured JIT
+  # against JIT. The upstream CLI links Luau.CodeGen unconditionally, and
+  # `luau --codegen` turns it on; without this binary the comparison silently
+  # pits luaur's native codegen against C++ Luau's *interpreter*, which is not
+  # a like-for-like result.
+  cpp-luau:
+    name: Build C++ Luau 0.746
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch upstream 0.746
+        run: |
+          set -euo pipefail
+          curl -sSL -o luau.tar.gz \
+            "https://codeload.github.com/luau-lang/luau/tar.gz/refs/tags/0.746"
+          tar xzf luau.tar.gz
+
+      - name: Configure
+        working-directory: luau-0.746
+        run: |
+          set -euo pipefail
+          # Release + LTO + tuned for the host, matching how the rig builds
+          # this reference (see docs/PERFORMANCE.md).
+          cmake -B build -DCMAKE_BUILD_TYPE=Release \
+            -DLUAU_BUILD_TESTS=OFF \
+            -DCMAKE_CXX_FLAGS="-O3 -flto -march=znver3"
+
+      - name: Build
+        working-directory: luau-0.746
+        run: |
+          set -euo pipefail
+          cmake --build build --target Luau.Repl.CLI -j"$(nproc)"
+          ls -la build/luau
+
+      - name: Verify codegen is available
+        working-directory: luau-0.746
+        run: |
+          set -euo pipefail
+          # `--codegen` must be accepted and the binary must print the same
+          # checksum with and without it; otherwise the build is not usable as
+          # a JIT reference and the job should fail rather than publish it.
+          echo 'local s=0 for i=1,1000 do s=s+i end print(s)' > /tmp/t.luau
+          a=$(./build/luau /tmp/t.luau)
+          b=$(./build/luau --codegen /tmp/t.luau)
+          echo "interp=$a codegen=$b"
+          [ "$a" = "$b" ] || { echo "::error title=codegen::JIT result differs from interpreter"; exit 1; }
+          [ "$a" = "500500" ] || { echo "::error title=codegen::unexpected result $a"; exit 1; }
+
+      - name: Publish binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist && cd dist
+          cp ../luau-0.746/build/luau "luau-cpp-0.746"
+          printf 'upstream: luau 0.746\ncommit: %s\n' "${{ github.sha }}" > README.txt
+          git init -q -b out
+          git config user.email "ci@github.com"
+          git config user.name "ci"
+          git add -A
+          git commit -q -m "luau-cpp-0.746 @ ${{ github.sha }}"
+          git push -q --force \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/ci-dist-cppluau
+          echo "published ci-dist-cppluau"

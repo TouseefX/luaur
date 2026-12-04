@@ -36,6 +36,7 @@ pub unsafe fn lua_newstate(f: lua_Alloc, ud: *mut core::ffi::c_void) -> *mut lua
 
     (*L).hdr.tt = lua_Type::LUA_TTHREAD as u8;
     (*g).currentwhite = bit2mask(WHITE0BIT, FIXEDBIT) as u8;
+    (*g).gcdisabled = 0;
     (*L).hdr.marked = (*g).currentwhite;
     (*L).hdr.memcat = 0;
     preinit_state(L, g);

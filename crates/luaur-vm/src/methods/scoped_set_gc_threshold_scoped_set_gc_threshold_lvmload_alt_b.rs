@@ -10,6 +10,7 @@ impl ScopedSetGcThreshold {
         self.scoped_set_gc_threshold_scoped_set_gc_threshold_mut(ScopedSetGcThreshold {
             global: self.global,
             original_threshold: self.original_threshold,
+            original_gc_disabled: self.original_gc_disabled,
         });
     }
 }

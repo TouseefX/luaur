@@ -33,7 +33,15 @@ pub fn lua_gc(
                 (*g).GCthreshold = (*g).totalbytes;
             }
             x if x == lua_GCOp::LUA_GCCOLLECT as i32 => {
-                lua_c_fullgc(L);
+                // An explicit collect is intentionally ignored while something
+                // (e.g. `luau_load` deserialization) has disabled the collector:
+                // objects on the stack during load are not rooted yet, so a full
+                // GC here would free live data.
+                let gcdisabled =
+                    luaur_common::FFlag::LuauLoadExplicitGcDisable.get() && (*g).gcdisabled != 0;
+                if !gcdisabled {
+                    lua_c_fullgc(L);
+                }
             }
             x if x == lua_GCOp::LUA_GCCOUNT as i32 => {
                 res = cast_int!((*g).totalbytes >> 10);

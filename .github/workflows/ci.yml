@@ -203,6 +203,7 @@ jobs:
             [ "$n" -gt 40 ] && break
             echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
+
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

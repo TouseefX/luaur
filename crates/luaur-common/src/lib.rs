@@ -243,6 +243,8 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauCheckFunctionStatementTypes);
     // VM/src/lvmexecute.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauClosureUsageCounter);
+    // VM/src/lvmload.cpp
+    crate::LUAU_FASTFLAGVARIABLE!(LuauLoadExplicitGcDisable);
     // CodeGen/src/EmitInstructionX64.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCodeGenCallWrapperEmitInst);
     // CodeGen/src/IrTranslateBuiltins.cpp

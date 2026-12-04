@@ -20,6 +20,12 @@ unsafe fn gc_interrupt(l: *mut lua_State, state: c_int) {
 pub unsafe fn luaC_step(l: *mut lua_State, assist: bool) -> usize {
     let g = (*l).global;
 
+    // The collector is paused for the duration of `luau_load` (see
+    // `ScopedDisableGC`); no step may run until it is re-enabled.
+    if (*g).gcdisabled != 0 {
+        return 0;
+    }
+
     let lim = ((*g).gcstepsize as usize * (*g).gcstepmul as usize) / 100;
     LUAU_ASSERT!((*g).totalbytes >= (*g).GCthreshold);
     let debt = (*g).totalbytes - (*g).GCthreshold;

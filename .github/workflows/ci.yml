@@ -215,12 +215,14 @@ jobs:
           done < failed.log
       - name: TEMP gc probe dump
         # TEMPORARY -- remove with the gc instrumentation commit.
+        # Printed into the job log (not an artifact) so the text is readable
+        # without unzipping: nextest truncates captured stderr to a few lines.
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gc-probe-ubuntu
-          path: /tmp/luaur_gc_probe.log
-          if-no-files-found: warn
+        shell: bash
+        run: |
+          echo "===== GC PROBE BEGIN ====="
+          cat /tmp/luaur_gc_probe.log || echo "(no probe log)"
+          echo "===== GC PROBE END ====="
 
       - name: Upload nextest log
         if: failure()

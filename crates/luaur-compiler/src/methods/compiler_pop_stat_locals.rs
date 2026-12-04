@@ -83,9 +83,7 @@ impl Compiler {
                 // Keep `free_local_regs` sorted by register: reuse takes from the
                 // back, so the highest free register (closest to `reg_top`) is
                 // handed out first, and retirement can binary-search.
-                let pos = self
-                    .free_local_regs
-                    .partition_point(|f| f.reg < l.reg);
+                let pos = self.free_local_regs.partition_point(|f| f.reg < l.reg);
                 self.free_local_regs.insert(
                     pos,
                     FreeLocal {

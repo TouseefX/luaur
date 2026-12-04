@@ -72,7 +72,10 @@ fn short_lived_locals_compile_inside_do_blocks() {
         src.push_str(&format!("  local function q{i}() return {i} end\n"));
     }
     src.push_str("end\n");
-    assert!(compile(&src).is_ok(), "400 locals in a do-block should compile");
+    assert!(
+        compile(&src).is_ok(),
+        "400 locals in a do-block should compile"
+    );
 }
 
 #[test]
@@ -123,5 +126,8 @@ fn reuse_does_not_break_closures_over_dead_locals() {
         local other = 7
         print(out[1]() + other)
     "#;
-    assert!(compile(src).is_ok(), "captured locals must keep their register");
+    assert!(
+        compile(src).is_ok(),
+        "captured locals must keep their register"
+    );
 }

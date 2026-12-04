@@ -21,7 +21,8 @@ impl ValueVisitor {
             // The walk is source order, so `end` positions are non-decreasing.
             LUAU_ASSERT!(
                 variable.last_used.is_null()
-                    || node_ref.base.base.location.end >= (*variable.last_used).base.base.location.end
+                    || node_ref.base.base.location.end
+                        >= (*variable.last_used).base.base.location.end
             );
             variable.last_used = node;
 

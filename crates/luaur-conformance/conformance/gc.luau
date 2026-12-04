@@ -174,9 +174,12 @@ local x, y, z = {}, {}, {}
 a[1], a[2], a[3] = x, y, z
 a[string.rep('$', 11)] = string.rep('$', 11)
 -- fill a with some `collectable' values
-for i=4,lim do a[i] = {} end
-for i=1,lim do a[{}] = i end
-for i=1,lim do local t={}; a[t]=t end
+function filltables()
+    for i=4,lim do a[i] = {} end
+    for i=1,lim do a[{}] = i end
+    for i=1,lim do local t={}; a[t]=t; end
+end
+filltables()
 collectgarbage()
 assert(next(a) ~= nil)
 local i = 0

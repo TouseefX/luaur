@@ -200,8 +200,7 @@ assert(next(a) == string.rep('$', 11))
 a = {}; setmetatable(a, {__mode = 'ks'})
 for i=1,lim do a[{}] = i end
 collectgarbage()
-io.stderr:write(string.format("LOOP survivors=%d nextisnil=%s s=%d\n", (function() local n=0 for k,v in pairs(a) do n=n+1 end return n end)(), tostring(next(a)==nil), s))
-error("probe-report", 0)
+error(string.format("LOOP survivors=%d nextisnil=%s s=%d", (function() local n=0 for k,v in pairs(a) do n=n+1 end return n end)(), tostring(next(a)==nil), s), 0)
 ]==]
 local f = assert(loadstring(body))
 f()

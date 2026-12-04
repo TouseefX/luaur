@@ -152,3 +152,49 @@ did, in one step. Use that first next time a lowering disagrees.
   see it.
 * `output_binary` is `false` in the port's harness vs `true` upstream. No
   observable difference found; still worth aligning.
+
+## 4. Compiler: locals limit counts every local ever declared, not live ones
+
+Found while measuring JIT compile cost. **Live parity bug, not a perf issue.**
+
+Luau's limit is 200 *live* locals per function. Upstream gates it on
+`activeLocals`, which it increments in `pushLocal` and decrements in
+`releaseLocal`/`popLocals` — so a scope that declares and drops locals in
+sequence is unlimited. There is an upstream test for this,
+`NoLimitOnReusedLocals`, behind `LuauCompileReuseLocalRegs` +
+`LuauCompileReuseLowersLimit`.
+
+The port has neither flag. `Compiler::push_local` gates on
+`self.local_stack.len()`, which only returns to its old size when a scope is
+*popped*. So the two differ whenever locals are released without popping —
+notably at the end of a top-level function declaration, whose name is released
+immediately but whose scope stays until the end of the chunk.
+
+Reproduced with the CI binaries at `008ad047`:
+
+```
+local function q0() return 0 end
+... x 198 ...
+```
+
+| | 197 fns | 198 fns | 250 fns | 400 fns |
+| --- | --- | --- | --- | --- |
+| luaur | ok | ok | **fails** | **fails** |
+| C++ Luau 0.746 | ok | ok | ok | ok |
+
+Also fails: 250 `local function h{i}` declarations inside one function, and
+the exact upstream `NoLimitOnReusedLocals` body (1000 `local foo{i} = ... * i`)
+— upstream compiles it, luaur reports `compilation failed`.
+
+**This matters well beyond the compiler.** It means a ~200-declaration Luau
+module does not compile at all on luaur, and real Roblox modules are larger
+than that. It also *silently corrupted the JIT cost measurements*: luaur's
+"compile cost doesn't grow with function count" result was measuring files
+that had failed to compile.
+
+A correct fix is to port `activeLocals` (increment in `push_local`, decrement
+in `pop_locals`, and at the points upstream calls `releaseLocal`) and gate the
+limit on it. Care needs to go into the release points that are not scope
+exports; upstream's `releaseLocal` is only reachable with
+`LuauCompileReuseLocalRegs`, so the two flags probably have to be ported
+together.

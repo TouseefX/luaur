@@ -223,11 +223,12 @@ jobs:
             env $2 cargo nextest run --workspace --locked -E 'test(conformance_gc)' \
               --failure-output=immediate --no-fail-fast 2>&1 \
               | sed -e 's/\x1b\[[0-9;]*m//g' \
-              | grep -a -E 'PROBE survivors|LOOP survivors|DUMP n=|MTEST |zz_[A-Za-z_]+\.luau:' | head -3 || true
+              | grep -a -E 'PROBE survivors|LOOP survivors|DUMP n=|MTEST |UT2 |zz_[A-Za-z_]+\.luau:' | head -3 || true
           }
           run "full prefix (loadstring)" "LUAUR_GC_LOOP=1"
           run "variant C_weak" "LUAUR_GC_PROBE=1 PROBE_FILE=zz_C_weak.luau"
           run "mtest vk" "LUAUR_GC_PROBE=1 PROBE_FILE=zz_mtest.luau"
+          run "ut2 exact block" "LUAUR_GC_PROBE=1 PROBE_FILE=zz_ut2.luau"
 
           echo "===== GC PROBE END ====="
 

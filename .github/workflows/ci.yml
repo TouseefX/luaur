@@ -143,6 +143,15 @@ jobs:
       - name: cargo fmt --all --check
         run: cargo fmt --all --check
 
+      # Prints the exact diff rustfmt wants when the check above fails, so a
+      # formatting break can be fixed without reproducing the toolchain.
+      - name: Show required formatting diff
+        if: failure()
+        run: |
+          cargo fmt --all
+          git --no-pager diff --stat
+          git --no-pager diff | head -400
+
   # The headline claim — the compiler, VM and type checker build for
   # wasm32-unknown-unknown with no C toolchain — verified on every push.
   wasm:

@@ -43,7 +43,9 @@
 //! `lua_c_validate`). That is exactly the oracle §1b says is missing for
 //! closing bug 1.
 
+use luaur_common::FFlag;
 use luaur_conformance::functions::run_conformance::runConformance;
+use luaur_conformance::type_aliases::scoped_fast_flag::ScopedFastFlag;
 use std::ffi::CString;
 use std::path::PathBuf;
 
@@ -84,6 +86,69 @@ fn source_dir() -> PathBuf {
     dir
 }
 
+/// Fixtures whose generated test sets non-default flags before calling
+/// `runConformance`. The values here mirror those tests one for one -- a
+/// fixture compiled under different flags is a different program, so getting
+/// this wrong would make this binary test something upstream does not.
+///
+/// `classes` is the reason this table exists: `class` syntax is behind
+/// `DebugLuauUserDefinedClasses`, which defaults to **false** in both the port
+/// and 0.746 (see `docs/OPEN_BUGS.md` §1a), so without it the fixture stops at
+/// `classes.luau:19` with "Incomplete statement".
+///
+/// Returns the scoped overrides so the caller can hold them for the whole
+/// run. They are **not** discarded with `let _ =` locally:
+/// `ScopedFValue::drop` pops the override, so a discarded guard would revert
+/// the flag before `runConformance` ever saw it.
+fn apply_flags(name: &str) -> Vec<ScopedFastFlag> {
+    // Upstream's second CI invocation is `--codegen --fflags=true`
+    // (build.yml:52), i.e. every non-Debug flag on. Several fixtures
+    // (`integers`) depend on that, and nothing in a test binary does it
+    // otherwise.
+    luaur_common::set_all_flags(true);
+
+    let mut guards = Vec::new();
+    match name {
+        "classes" => {
+            guards.push(ScopedFastFlag::new(&FFlag::DebugLuauUserDefinedClasses, true));
+            guards.push(ScopedFastFlag::new(&FFlag::DebugLuauUserDefinedClassesRuntime, true));
+            guards.push(ScopedFastFlag::new(&FFlag::LuauEmitCallFeedback, true));
+        }
+        "integers" | "integers_regspill" => {
+            guards.push(ScopedFastFlag::new(&FFlag::LuauCodegenBufferInteger, true));
+            guards.push(ScopedFastFlag::new(&FFlag::LuauCodegenFixBufferLenCheck, true));
+        }
+        "iter" => {
+            guards.push(ScopedFastFlag::new(&FFlag::LuauYieldIter2, true));
+        }
+        "gc" => {
+            guards.push(ScopedFastFlag::new(&FFlag::LuauLoadExplicitGcDisable, true));
+        }
+        "native" => {
+            guards.push(ScopedFastFlag::new(&FFlag::DebugLuauAbortingChecks, true));
+            guards.push(ScopedFastFlag::new(&FFlag::LuauCodegenFixBufferLenCheck, true));
+        }
+        "udata_direct" => {
+            guards.push(ScopedFastFlag::new(&FFlag::LuauUdataDirectAccess6, true));
+        }
+        "cyield" | "pcall" => {
+            guards.push(ScopedFastFlag::new(&FFlag::LuauResumeRestoreCcalls, true));
+        }
+        _ => {}
+    }
+    guards
+}
+
+/// Fixtures that need a C setup function registered on the state.
+fn setup_for(name: &str) -> Option<unsafe extern "C" fn(*mut luaur_vm::records::lua_state::lua_State)> {
+    match name {
+        "integers" | "integers_regspill" | "native" => {
+            Some(luaur_conformance::functions::setup_native_helpers::setup_native_helpers)
+        }
+        _ => None,
+    }
+}
+
 /// Run one fixture with the code generator forced `on` (or off).
 ///
 /// `skip_codegen` only controls the per-call switch; `CODEGEN` is the
@@ -97,6 +162,8 @@ fn run_fixture(name: &str, codegen: bool) {
         luaur_conformance::functions::run_conformance::CODEGEN = codegen;
     }
 
+    let _flags = apply_flags(name);
+
     let dir = source_dir();
     std::env::set_var("LUAU_CONFORMANCE_SOURCE_DIR", &dir);
 
@@ -108,7 +175,7 @@ fn run_fixture(name: &str, codegen: bool) {
     unsafe {
         runConformance(
             cname.as_ptr(),
-            None,
+            setup_for(name),
             None,
             core::ptr::null_mut(),
             core::ptr::null_mut(),

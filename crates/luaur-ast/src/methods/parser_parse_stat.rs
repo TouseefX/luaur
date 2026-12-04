@@ -97,8 +97,8 @@ impl Parser {
                     unsafe { (*expr).base.location },
                     self.copy_initializer_list_t(&[expr]),
                     self.copy_initializer_list_t::<*mut AstStat>(&[]),
-                    "Incomplete statement: expected a class definition after 'open'",
-                );
+                    format_args!("Incomplete statement: expected a class definition after 'open'"),
+                ) as *mut AstStat;
             }
 
             self.next_lexeme(); // consume `class`
@@ -164,8 +164,8 @@ impl Parser {
                         unsafe { (*expr).base.location },
                         self.copy_initializer_list_t(&[expr]),
                         self.copy_initializer_list_t::<*mut AstStat>(&[]),
-                        "Incomplete statement: expected a class definition after 'open'",
-                    );
+                        format_args!("Incomplete statement: expected a class definition after 'open'"),
+                    ) as *mut AstStat;
                 }
 
                 self.next_lexeme(); // consume `class`

@@ -226,10 +226,10 @@ impl Parser {
                 {
                     return self.report_stat_error(
                         *start,
-                        self.copy_initializer_list_t::<*mut luaur_ast::records::ast_expr::AstExpr>(&[]),
+                        self.copy_initializer_list_t::<*mut crate::records::ast_expr::AstExpr>(&[]),
                         self.copy_initializer_list_t::<*mut AstStat>(&[]),
-                        "Incomplete statement: expected a class definition after 'open'",
-                    );
+                        format_args!("Incomplete statement: expected a class definition after 'open'"),
+                    ) as *mut AstStat;
                 }
                 self.next_lexeme(); // consume `class`
             }

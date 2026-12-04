@@ -52,8 +52,25 @@ jobs:
 
       # Build the whole workspace (libs + CLI bins) so a bin-only break is caught
       # even though nextest only compiles test targets.
-      - name: Build workspace
+      - id: build
+        name: Build workspace
         run: cargo build --workspace --locked
+
+      # Emit each rustc error as an annotation. The raw job log interleaves
+      # thousands of warnings from the other crates, which makes the errors hard
+      # to locate when reading the log in chunks.
+      - name: Report build errors
+        if: steps.build.outcome == 'failure'
+        continue-on-error: true
+        run: |
+          set +e
+          cargo build --workspace --locked --message-format=short 2>&1 \
+            | grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: error' \
+            | head -20 \
+            | while IFS= read -r line; do
+                echo "::error title=rustc::$line"
+              done
+          exit 0
 
       # `cargo install` from crates.io does not include this repository's
       # `.cargo/config.toml`. Build the installable CLI from a copy without that

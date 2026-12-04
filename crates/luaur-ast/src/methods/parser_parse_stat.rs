@@ -93,10 +93,14 @@ impl Parser {
                 || !AstName::ast_name_c_char(unsafe { current.data.name })
                     .operator_eq_c_char(c"class".as_ptr())
             {
+                // Bind the argument lists first: two `self` method calls in one
+                // argument list overlap as mutable borrows.
+                let exprs = self.copy_initializer_list_t(&[expr]);
+                let stats = self.copy_initializer_list_t::<*mut AstStat>(&[]);
                 return self.report_stat_error(
                     unsafe { (*expr).base.location },
-                    self.copy_initializer_list_t(&[expr]),
-                    self.copy_initializer_list_t::<*mut AstStat>(&[]),
+                    exprs,
+                    stats,
                     format_args!("Incomplete statement: expected a class definition after 'open'"),
                 ) as *mut AstStat;
             }
@@ -160,10 +164,14 @@ impl Parser {
                     || !AstName::ast_name_c_char(unsafe { current.data.name })
                         .operator_eq_c_char(c"class".as_ptr())
                 {
+                    // Bind the argument lists first: two `self` method calls in one
+                    // argument list overlap as mutable borrows.
+                    let exprs = self.copy_initializer_list_t(&[expr]);
+                    let stats = self.copy_initializer_list_t::<*mut AstStat>(&[]);
                     return self.report_stat_error(
                         unsafe { (*expr).base.location },
-                        self.copy_initializer_list_t(&[expr]),
-                        self.copy_initializer_list_t::<*mut AstStat>(&[]),
+                        exprs,
+                        stats,
                         format_args!("Incomplete statement: expected a class definition after 'open'"),
                     ) as *mut AstStat;
                 }

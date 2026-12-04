@@ -224,10 +224,13 @@ impl Parser {
                     || !unsafe { AstName::ast_name_c_char(current.data.name) }
                         .operator_eq_c_char(b"class\0".as_ptr() as *const core::ffi::c_char)
                 {
+                    let exprs =
+                        self.copy_initializer_list_t::<*mut crate::records::ast_expr::AstExpr>(&[]);
+                    let stats = self.copy_initializer_list_t::<*mut AstStat>(&[]);
                     return self.report_stat_error(
                         *start,
-                        self.copy_initializer_list_t::<*mut crate::records::ast_expr::AstExpr>(&[]),
-                        self.copy_initializer_list_t::<*mut AstStat>(&[]),
+                        exprs,
+                        stats,
                         format_args!("Incomplete statement: expected a class definition after 'open'"),
                     ) as *mut AstStat;
                 }

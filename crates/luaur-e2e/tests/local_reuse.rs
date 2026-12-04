@@ -57,7 +57,8 @@ fn many_short_lived_plain_locals_compile() {
 
 #[test]
 fn short_lived_locals_compile_inside_function_bodies() {
-    let mut src = String::from("local function g()\n");
+    // `...` is only legal inside a vararg function, so `g` must take it.
+    let mut src = String::from("local function g(...)\n");
     for i in 0..400 {
         src.push_str(&format!("  local v{i} = ...\n"));
     }

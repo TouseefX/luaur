@@ -64,6 +64,7 @@ end
 ; R2: number from 0 to 63 [local 'i']
 ; R3: table from 7 to 63 [local 'a']
 ; R4: table from 15 to 38 [local 'b']
+; R4: vector from 43 to 55 [local 'c']
 ; R4: vector from 38 to 63 [local 'uvca']
 ; R5: table from 24 to 43 [local 'c']
 ; R5: number from 43 to 63 [local 'r']

@@ -615,3 +615,43 @@ This also changes what the "where the remaining deficit lives" sections above
 are worth: they are accurate about the *interpreter*, and the interpreter is
 now not the interesting configuration. The next questions are per-function
 compile cost, deopt/fallback rates, and why `tablesort` regresses.
+
+## JIT vs JIT: the honest comparison (`008ad047`, `96dc8449`)
+
+The section above compares luaur's **native codegen** against the C++ CLI's
+**interpreter**, which is not a like-for-like result — upstream's CLI links
+`Luau.CodeGen` and exposes it as `--codegen`. So the reference was built with
+codegen reachable (`bench-bin.yml` `cpp-luau` job → `ci-dist-cppluau`), pinned
+to ubuntu-22.04 so the binary actually runs on glibc 2.36 hosts.
+
+CI binaries at `008ad047`, znver3, PGO, `RUNS=5`, all checksums identical
+between both engines (9/9 programs):
+
+| program | luaur JIT | C++ JIT | luaur / C++ |
+| --- | --- | --- | --- |
+| fib | 424 | 461 | **0.90** |
+| nbody | 177 | 179 | 1.00 |
+| mandel | 304 | 305 | 1.00 |
+| matmul | 48 | 55 | **0.90** |
+| tablesort | 31 | 40 | **0.80** |
+| strings | 74 | 97 | **0.80** |
+| cg_numeric | 84 | 85 | 1.00 |
+| cg_table | 63 | 61 | 1.00 |
+| cg_fib | 44 | 44 | 1.00 |
+
+**Geomean 0.921x — luaur's JIT is ~8% faster than C++ Luau's JIT**, with no
+program slower. That is the whole of the codegen result.
+
+### What this does NOT support
+
+The 2.4x figure in the section above is JIT-vs-interpreter, and it does not
+stack with the 1.014x interpreter-vs-interpreter result to produce "2.4x
+faster than C++ Luau." Both engines get roughly the same JIT speedup
+(mandel 3.6x for C++, 5.0x for luaur; the rest 1.1-3.7x on both sides), so
+once you compare like with like the difference largely cancels. Measured
+JIT-on-JIT, the port is at parity with a small edge.
+
+Anyone reading the earlier section should read this one too. A 4x lead over
+C++ Luau would require beating *its JIT*, not its interpreter, and on this
+evidence the port does not — the gap that once looked like 2.4x is one
+configuration mismatch plus an ~8% real margin.

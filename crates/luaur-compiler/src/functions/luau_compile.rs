@@ -65,7 +65,9 @@ pub fn luau_compile(
                                 .map(|s| alloc::string::ToString::to_string(*s))
                         })
                         .or_else(|| payload.downcast_ref::<alloc::string::String>().cloned())
-                        .unwrap_or_else(|| alloc::string::ToString::to_string(":0: compilation failed"));
+                        .unwrap_or_else(|| {
+                            alloc::string::ToString::to_string(":0: compilation failed")
+                        });
                     BytecodeBuilder::get_error(&error)
                 }
             }

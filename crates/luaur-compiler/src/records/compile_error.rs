@@ -30,7 +30,6 @@ impl CompileError {
         &self.message
     }
 
-
     /// Build a `CompileError`, materializing the NUL-terminated `what()` view.
     pub(crate) fn new(location: Location, message: String) -> CompileError {
         let c_message = nul_terminated(&message);

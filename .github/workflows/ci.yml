@@ -121,7 +121,7 @@ jobs:
           while IFS= read -r line; do
             n=$((n + 1))
             [ "$n" -gt 20 ] && break
-            echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-400)"
+            echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
           exit 0
 

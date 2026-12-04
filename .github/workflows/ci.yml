@@ -102,6 +102,10 @@ jobs:
         # Explicit shell: the failure-reporting step below is bash, and the
         # default shell on the Windows runners is PowerShell.
         shell: bash
+        env:
+          # TEMPORARY GC diagnostic -- remove with the instrumentation commit.
+          LUAUR_GC_DEBUG: "1"
+          LUAUR_GC_PROBE: "1"
         # nextest's failure list is only visible in the job log, so publish it
         # from a separate step. Keep this step minimal: `run:` executes under
         # `bash -eo pipefail`, and any helper that pipes into `head` dies of

@@ -89,7 +89,7 @@ jobs:
           fi
           mark() { echo "::error title=stage::$1"; }
           trap 'rc=$?; [ "$rc" = 0 ] || mark "exit $rc at: $BASH_COMMAND"' EXIT
-          if ! cargo build --profile hyper --bin run_luau --locked > build.log 2>&1; then
+          if ! cargo build --profile hyper --bin run_luau --bin run_luau_jit --locked > build.log 2>&1; then
             { grep -E '^(error|warning: unused)' -A 6 build.log || true; } | head -60 || true
             plain=$(sed -r 's/\x1b\[[0-9;]*[mK]//g' build.log)
             printf '%s\n' "$plain" > build.plain.log
@@ -112,6 +112,8 @@ jobs:
           set -euo pipefail
           mkdir -p dist && cd dist
           cp ../target/hyper/run_luau "run_luau-hyper-${{ matrix.variant }}"
+          # The same binary with the native code generator (LUAU_CODEGEN=1) available.
+          cp ../target/hyper/run_luau_jit "run_luau_jit-hyper-${{ matrix.variant }}"
           printf 'variant: %s\nflags: %s\ncommit: %s\n' \
             "${{ matrix.variant }}" "${{ matrix.flags }}" "${{ github.sha }}" > README.txt
           git init -q -b out

@@ -220,9 +220,10 @@ jobs:
           echo "===== GC PROBE BEGIN ====="
           run() {
             echo "### $1"
-            env $2 cargo test -p luaur-conformance --test '*' 2>/dev/null >/dev/null || true
-            env $2 cargo test -p luaur-conformance conformance_gc -- --exact --nocapture \
-              2>&1 | grep -a 'PROBE\|LOOP\|panicked at' | head -4 || true
+            env $2 cargo nextest run --workspace --locked -E 'test(conformance_gc)' \
+              --failure-output=immediate --no-fail-fast 2>&1 \
+              | sed -e 's/\x1b\[[0-9;]*m//g' \
+              | grep -a -E 'PROBE survivors|LOOP survivors|zz_[A-Za-z_]+\.luau:' | head -3 || true
           }
           run "full prefix (loadstring)" "LUAUR_GC_LOOP=1"
           for v in A_bare B_gcinfo C_weak D_shrinktab E_strthread; do

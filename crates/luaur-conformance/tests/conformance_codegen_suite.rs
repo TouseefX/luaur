@@ -155,9 +155,23 @@ fn apply_flags(name: &str) -> Vec<ScopedFastFlag> {
 fn setup_for(
     name: &str,
 ) -> Option<unsafe extern "C" fn(*mut luaur_vm::records::lua_state::lua_State)> {
+    use luaur_conformance::functions::conformance_native_userdata_setup;
+    use luaur_conformance::functions::conformance_vector_setup;
+    use luaur_conformance::functions::setup_native_helpers::setup_native_helpers;
+
     match name {
-        "integers" | "integers_regspill" | "native" => {
-            Some(luaur_conformance::functions::setup_native_helpers::setup_native_helpers)
+        // Conformance.test.cpp wires setupNativeHelpers for these five; it is the
+        // only reason `buffers`/`iter` can call is_native_if_supported at all.
+        "buffers" | "integers" | "integers_regspill" | "iter" | "native" => {
+            Some(setup_native_helpers)
+        }
+        // Conformance.test.cpp sets up the vector helpers (and, for
+        // native_userdata, the userdata remapper) alongside the native ones.
+        // The interpreter suite already has faithful composites for these; reuse
+        // them instead of duplicating the lambdas.
+        "vector" | "native_types" => Some(conformance_vector_setup::conformance_vector_setup),
+        "native_userdata" => {
+            Some(conformance_native_userdata_setup::conformance_native_userdata_setup)
         }
         _ => None,
     }

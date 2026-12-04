@@ -67,7 +67,12 @@ jobs:
         continue-on-error: true
         run: |
           test -f build.log || exit 0
-          grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: error' build.log | head -20 | \
+          # Strip ANSI escapes: cargo colours the "error" token, so a plain
+          # `file:line:col: error` pattern does not match the raw log.
+          sed -E 's/\x1b\[[0-9;]*m//g' build.log > build.plain.log || exit 0
+          grep -E '\.rs:[0-9]+:[0-9]+: error' build.plain.log | head -20 | \
+            while IFS= read -r line; do echo "::error title=rustc::$line"; done
+          grep -E '^(error|error\[)' build.plain.log | head -10 | \
             while IFS= read -r line; do echo "::error title=rustc::$line"; done
           exit 0
 

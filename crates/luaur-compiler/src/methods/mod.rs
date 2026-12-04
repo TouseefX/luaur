@@ -205,3 +205,5 @@ pub mod value_visitor_visit_value_tracking_alt_c;
 pub mod value_visitor_visit_value_tracking_alt_d;
 pub mod value_visitor_visit_value_tracking_alt_e;
 pub mod value_visitor_visit_value_tracking_alt_f;
+pub mod value_visitor_visit_value_tracking_alt_g;
+pub mod value_visitor_visit_value_tracking_alt_h;

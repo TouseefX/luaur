@@ -113,7 +113,7 @@ jobs:
         run: |
           ANSI='s/\x1b\[[0-9;]*m//g'
           cargo nextest run --workspace --locked --failure-output=immediate \
-            --success-output=final --show-output \
+            --success-output=final \
             2>&1 | sed -e "$ANSI" > nextest.log
 
       # Annotations are capped per step and unrelated log lines would eat the

@@ -33,6 +33,13 @@ pub unsafe fn call_fallback(
 
     let ci = incr_ci_local(L);
     (*ci).func = ra;
+    // C++ `getproto(cl)`: reads the union's `l.p` regardless of `isC`
+    // (`EmitCommonX64.cpp` relies on `ci->p` being non-null even for C
+    // closures — it dereferences `proto->execdata` before checking flags).
+    (*ci).p = {
+        let cl_ref: &Closure = &*ccl;
+        cl_ref.inner.l.p
+    };
     (*ci).base = ra.add(1);
     (*ci).top = argtop.add((*ccl).stacksize as usize);
     (*ci).savedpc = core::ptr::null();
@@ -137,7 +144,7 @@ unsafe fn incr_ci_local(L: *mut lua_State) -> *mut CallInfo {
 }
 
 #[export_name = "luaur_callFallback"]
-pub unsafe extern "C" fn callFallback(
+pub unsafe extern "C-unwind" fn callFallback(
     L: *mut lua_State,
     ra: StkId,
     argtop: StkId,

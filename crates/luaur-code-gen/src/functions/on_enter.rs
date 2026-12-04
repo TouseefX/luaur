@@ -21,9 +21,12 @@ pub fn on_enter(
         CODEGEN_ASSERT!((*(*l).ci).savedpc >= (*proto).code);
         CODEGEN_ASSERT!((*(*l).ci).savedpc < (*proto).code.add((*proto).sizecode as usize));
 
-        let pc_offset = (*(*l).ci).savedpc.offset_from((*proto).code) as usize;
+        // C++ `onEnter`: `proto->exectarget + ((uint32_t*)proto->execdata)[savedpc - proto->code]`.
+        // `savedpc` and `code` are `Instruction*`, so the pointer difference is already an
+        // *instruction index*; `execdata` is indexed by that index (not by a byte offset).
+        let insn_index = (*(*l).ci).savedpc.offset_from((*proto).code) as usize;
         let instruction_offsets = (*proto).execdata as *mut u32;
-        let target = (*proto).exectarget + *instruction_offsets.add(pc_offset) as usize;
+        let target = (*proto).exectarget + *instruction_offsets.add(insn_index) as usize;
 
         let gate: GateFn = core::mem::transmute((*code_gen_context).context.gateEntry);
         gate(l, proto, target, &mut (*code_gen_context).context)
@@ -31,7 +34,7 @@ pub fn on_enter(
 }
 
 #[export_name = "luaur_on_enter"]
-pub unsafe extern "C" fn on_enter_export(
+pub unsafe extern "C-unwind" fn on_enter_export(
     l: *mut crate::type_aliases::lua_state::lua_State,
     proto: *mut luaur_vm::records::proto::Proto,
 ) -> core::ffi::c_int {

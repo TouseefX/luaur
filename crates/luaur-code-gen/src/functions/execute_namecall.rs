@@ -144,7 +144,7 @@ pub unsafe fn execute_namecall(
 }
 
 #[export_name = "luaur_executeNAMECALL"]
-pub unsafe extern "C" fn executeNAMECALL(
+pub unsafe extern "C-unwind" fn executeNAMECALL(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

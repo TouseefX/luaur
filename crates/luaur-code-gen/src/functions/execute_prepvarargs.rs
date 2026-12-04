@@ -60,7 +60,7 @@ pub unsafe fn execute_prepvarargs(
 }
 
 #[export_name = "luaur_executePREPVARARGS"]
-pub unsafe extern "C" fn executePREPVARARGS(
+pub unsafe extern "C-unwind" fn executePREPVARARGS(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

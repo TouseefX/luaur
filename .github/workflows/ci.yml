@@ -52,8 +52,34 @@ jobs:
 
       # Build the whole workspace (libs + CLI bins) so a bin-only break is caught
       # even though nextest only compiles test targets.
-      - name: Build workspace
-        run: cargo build --workspace --locked
+      - id: build
+        name: Build workspace
+        # Explicit shell: the default shell on the Windows runners is
+        # PowerShell, which rejects the `set -o pipefail` / `tee` pipeline
+        # below outright and never reaches cargo.
+        shell: bash
+        # `--message-format=short` keeps the log skimmable: without it the few
+        # errors are buried under thousands of warnings from the other crates.
+        run: |
+          set -o pipefail
+          cargo build --workspace --locked --message-format=short 2>&1 | tee build.log
+
+      # Mirror each rustc error into an annotation, which is readable without
+      # paging through the raw log.
+      - name: Report build errors
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          test -f build.log || exit 0
+          # Strip ANSI escapes: cargo colours the "error" token, so a plain
+          # `file:line:col: error` pattern does not match the raw log.
+          sed -E 's/\x1b\[[0-9;]*m//g' build.log > build.plain.log || exit 0
+          grep -E '\.rs:[0-9]+:[0-9]+: error' build.plain.log | head -20 | \
+            while IFS= read -r line; do echo "::error title=rustc::$line"; done
+          grep -E '^(error|error\[)' build.plain.log | head -10 | \
+            while IFS= read -r line; do echo "::error title=rustc::$line"; done
+          exit 0
 
       # `cargo install` from crates.io does not include this repository's
       # `.cargo/config.toml`. Build the installable CLI from a copy without that
@@ -73,7 +99,118 @@ jobs:
       # RUST_MIN_STACK (.cargo/config.toml) and the nextest thread/timeout config
       # (.config/nextest.toml) are picked up automatically on every platform.
       - name: Test workspace (default features)
-        run: cargo nextest run --workspace --locked
+        # Explicit shell: the failure-reporting step below is bash, and the
+        # default shell on the Windows runners is PowerShell.
+        shell: bash
+        # nextest's failure list is only visible in the job log, so publish it
+        # from a separate step. Keep this step minimal: `run:` executes under
+        # `bash -eo pipefail`, and any helper that pipes into `head` dies of
+        # SIGPIPE and turns a test failure into a confusing script error.
+        run: |
+          ANSI='s/\x1b\[[0-9;]*m//g'
+          cargo nextest run --workspace --locked --failure-output=immediate \
+            2>&1 | sed -e "$ANSI" > nextest.log
+
+      # Annotations are capped per step and unrelated log lines would eat the
+      # budget, so match only nextest's own report lines. The full log is also
+      # uploaded so it can be inspected without the Actions web UI.
+      - name: Report test failures
+        if: failure()
+        shell: bash
+        run: |
+          test -f nextest.log || { echo "::error::nextest.log was not produced"; exit 0; }
+
+          # `failure-output=immediate` prints the panic message right after the
+          # test header, so keep the surrounding window too.
+          #
+          # Snapshot failures are multi-kilobyte `left:`/`right:` pairs: too big
+          # for a check-run annotation (those past 64 KB are dropped) and the
+          # artifact is not reachable from wherever these runs get inspected.
+          # Emit one compact, delimiter-tagged record per pair instead, so the
+          # diff can be read back and applied mechanically.
+          #
+          # The summariser is a separate file rather than an inline heredoc: a
+          # column-0 line inside `run: |` would end the YAML block scalar, and
+          # nesting it confuses the block's indentation.
+          cat > summarize.py <<'PYEOF'
+          import json, re
+
+          tests = []
+          cur = None
+          fail_re = re.compile(r"FAIL \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
+          side_re = re.compile(r"\s*(left|right): (.*)$")
+
+          for line in open("nextest.log", errors="replace"):
+              text = line.rstrip()
+              m = fail_re.search(text)
+              if m:
+                  cur = {"test": m.group(1), "pairs": []}
+                  tests.append(cur)
+                  continue
+              m = side_re.match(text)
+              if not m or cur is None:
+                  continue
+              side, val = m.groups()
+              if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+                  val = val[1:-1]
+              if side == "left":
+                  cur["pairs"].append({"left": val})
+              elif cur["pairs"] and "right" not in cur["pairs"][-1]:
+                  cur["pairs"][-1]["right"] = val
+
+          for t in tests:
+              for i, pair in enumerate(t["pairs"]):
+                  rec = {"test": t["test"], "i": i}
+                  rec.update(pair)
+                  print("SNAPREC " + json.dumps(rec))
+          print("SNAPCOUNT " + json.dumps({
+              "tests": len(tests),
+              "pairs": sum(len(t["pairs"]) for t in tests),
+              "names": [t["test"] for t in tests],
+          }))
+
+          # Assertion failures are not the only way a test dies: an abort or a
+          # signal (`SIGTRAP`, `SIGSEGV`, Windows `0x80000003`) prints no
+          # `left:`/`right:` pair and would otherwise be invisible here.
+          kinds = {}
+          broken = []
+          kind_re = re.compile(
+              r"^\s+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK)"
+              r" \[.*?\] \(\s*\d+/\d+\) (\S+) (\S+)$"
+          )
+          for line in open("nextest.log", errors="replace"):
+              m = kind_re.match(line.rstrip())
+              if not m:
+                  continue
+              kind, binary, name = m.groups()
+              kinds[kind] = kinds.get(kind, 0) + 1
+              if kind != "FAIL":
+                  broken.append({"kind": kind, "test": name})
+          print("SNAPKINDS " + json.dumps(kinds))
+          for rec in broken:
+              print("SNAPBROKEN " + json.dumps(rec))
+          PYEOF
+          python3 summarize.py || true
+
+          # Keep the plain failure lines (not the long payloads) for annotations.
+          ANSI='s/\x1b\[[0-9;]*m//g'
+          sed -e "$ANSI" nextest.log \
+            | grep -E -A6 "^[[:space:]]+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK) \[|^[[:space:]]+Summary|panicked at|^error: " \
+            | grep -v -E "left: |right: " > failed.log || true
+          n=0
+          while IFS= read -r line; do
+            n=$((n + 1))
+            [ "$n" -gt 40 ] && break
+            echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
+          done < failed.log
+
+      - name: Upload nextest log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-log-${{ matrix.os }}
+          path: nextest.log
+          if-no-files-found: warn
 
       # The opt-in feature surface and doctests are platform-agnostic Rust; run
       # them once (on Linux) to keep CI minutes down. `async` and `send` now
@@ -105,6 +242,24 @@ jobs:
           components: rustfmt
       - name: cargo fmt --all --check
         run: cargo fmt --all --check
+
+      # Shows the exact diff rustfmt wants. This step must never decide the
+      # job's verdict: `cargo fmt --all` below rewrites the tree, so any
+      # later check would pass spuriously, and posting check annotations
+      # needs `checks: write`, which a plain GITHUB_TOKEN does not have --
+      # that 404 failed the job while the tree was *already* reformatted,
+      # making a real formatting break look like an infrastructure error
+      # (and vice versa). Everything here is best-effort; the `--check`
+      # step above owns the pass/fail.
+      - name: Show required formatting diff
+        if: failure()
+        continue-on-error: true
+        run: |
+          cargo fmt --all
+          git --no-pager diff --stat
+          git --no-pager diff | head -400
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # The headline claim — the compiler, VM and type checker build for
   # wasm32-unknown-unknown with no C toolchain — verified on every push.

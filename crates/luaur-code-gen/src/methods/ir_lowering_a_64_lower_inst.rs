@@ -880,15 +880,25 @@ impl IrLoweringA64 {
                         } else if (*get_op_mut(inst, 1)).kind() == IrOpKind::Constant {
                             if self.int_op((*get_op_mut(inst, 1))) == 0 {
                                 // no offset required
-                            } else if self.int_op((*get_op_mut(inst, 1)))
-                                * (core::mem::size_of::<TValue>() as i32)
-                                <= K_MAX_IMMEDIATE as i32
-                            {
+                            } else if {
+                                // C++: `intOp(OP_B(inst)) * sizeof(TValue) <= kMaxImmediate`.
+                                // The LHS is `int` and the RHS is `size_t`, so the LHS is
+                                // converted to unsigned: a NEGATIVE offset becomes a huge
+                                // `size_t` and the comparison is FALSE, taking the
+                                // temp-register path. Comparing as `i32 <= 4095` instead sends
+                                // negative offsets into the immediate form, which `placeI12`
+                                // rejects (`src2 >= 0 && src2 < (1 << 12)`).
+                                let offset = self
+                                    .int_op((*get_op_mut(inst, 1)))
+                                    .wrapping_mul(core::mem::size_of::<TValue>() as i32);
+                                (offset as u32) <= K_MAX_IMMEDIATE
+                            } {
                                 (*self.build).add(
                                     inst.reg_a64,
                                     inst.reg_a64,
-                                    ((self.int_op((*get_op_mut(inst, 1)))
-                                        * (core::mem::size_of::<TValue>() as i32))
+                                    (self
+                                        .int_op((*get_op_mut(inst, 1)))
+                                        .wrapping_mul(core::mem::size_of::<TValue>() as i32)
                                         as u16),
                                 );
                             } else {
@@ -896,7 +906,7 @@ impl IrLoweringA64 {
                                 (*self.build).mov(
                                     temp,
                                     self.int_op((*get_op_mut(inst, 1)))
-                                        * (core::mem::size_of::<TValue>() as i32),
+                                        .wrapping_mul(core::mem::size_of::<TValue>() as i32),
                                 );
                                 (*self.build).add(inst.reg_a64, inst.reg_a64, temp);
                             }
@@ -1740,15 +1750,15 @@ impl IrLoweringA64 {
                     let mut temp1 = self.regs.alloc_temp(KindA64::s);
 
                     (*self.build).fcmpz(temp);
-                    (*self.build).fmov(temp0, 0.0);
-                    (*self.build).fmov(temp1, 1.0);
+                    (*self.build).fmov(temp0, 0.0f32);
+                    (*self.build).fmov(temp1, 1.0f32);
                     (*self.build).fcsel(
                         inst.reg_a64,
                         temp1,
                         temp0,
                         get_condition_f_p(IrCondition::Greater),
                     );
-                    (*self.build).fmov(temp1, -1.0);
+                    (*self.build).fmov(temp1, -1.0f32);
                     (*self.build).fcsel(
                         inst.reg_a64,
                         temp1,
@@ -5493,11 +5503,15 @@ impl IrLoweringA64 {
                             inst.reg_a64 =
                                 self.regs
                                     .alloc_reuse(KindA64::w, index, &[(*get_op_mut(inst, 0))]);
+                            // C++: `uint8_t((32 - unsigned(intOp(OP_B(inst)))) & 31)`.
+                            // The subtraction is performed in `unsigned`, so it wraps
+                            // for a rotate amount above 32; a plain `32u - n` panics in
+                            // a debug build instead.
                             (*self.build).ror(
                                 inst.reg_a64,
                                 self.reg_op((*get_op_mut(inst, 0))),
-                                (((32 - ((self.int_op((*get_op_mut(inst, 1)))) as u32)) & 31)
-                                    as u8),
+                                ((32u32.wrapping_sub(self.int_op((*get_op_mut(inst, 1))) as u32))
+                                    & 31) as u8,
                             );
                         } else {
                             inst.reg_a64 =

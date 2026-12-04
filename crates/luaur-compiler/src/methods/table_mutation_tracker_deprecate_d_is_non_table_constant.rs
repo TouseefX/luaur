@@ -66,7 +66,8 @@ impl TableMutationTrackerDeprecated<'_> {
 
         let expr_index_name = unsafe { ast_node_as::<AstExprIndexName>(node_ptr) };
         if !expr_index_name.is_null() {
-            let local = unsafe { ast_node_as::<AstExprLocal>((*expr_index_name).expr as *mut AstNode) };
+            let local =
+                unsafe { ast_node_as::<AstExprLocal>((*expr_index_name).expr as *mut AstNode) };
             if local.is_null() {
                 return false;
             }
@@ -81,7 +82,8 @@ impl TableMutationTrackerDeprecated<'_> {
 
         let expr_index_expr = unsafe { ast_node_as::<AstExprIndexExpr>(node_ptr) };
         if !expr_index_expr.is_null() {
-            let local = unsafe { ast_node_as::<AstExprLocal>((*expr_index_expr).expr as *mut AstNode) };
+            let local =
+                unsafe { ast_node_as::<AstExprLocal>((*expr_index_expr).expr as *mut AstNode) };
             if local.is_null() {
                 return false;
             }

@@ -18,6 +18,7 @@ luaur-ast = { path = "../luaur-ast", version = "0.1.8" }
 luaur-bytecode = { path = "../luaur-bytecode", version = "0.1.8" }
 luaur-common = { path = "../luaur-common", version = "0.1.8" }
 luaur-compiler = { path = "../luaur-compiler", version = "0.1.8" }
+luaur-code-gen = { path = "../luaur-code-gen", version = "0.1.8" }
 luaur-config = { path = "../luaur-config", version = "0.1.8" }
 luaur-vm = { path = "../luaur-vm", version = "0.1.8" }
 

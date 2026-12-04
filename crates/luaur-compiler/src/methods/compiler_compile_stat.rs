@@ -37,6 +37,9 @@ impl Compiler {
                 }
                 for i in 0..(*stat).body.size {
                     let body_stat = *(*stat).body.data.add(i);
+                    if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                        self.pop_stat_locals(stat, body_stat as *mut _, 0);
+                    }
                     self.compile_stat(body_stat);
                     if self.always_terminates(body_stat) {
                         break;
@@ -196,7 +199,14 @@ impl Compiler {
                     (*self.bytecode).emit_aux(cid as u32);
                 } else {
                     // kDefaultAllocPc sentinel (push_local treats !0 as "use debugpc").
-                    let var = self.alloc_reg(stat as *mut AstNode, 1);
+                    let mut var = u8::MAX;
+                    let reused = luaur_common::FFlag::LuauCompileReuseLocalRegs.get()
+                        && self.try_reuse_local_reg((*stat).name, &mut var);
+
+                    if !reused {
+                        LUAU_ASSERT!(var == u8::MAX);
+                        var = self.alloc_reg(stat as *mut AstNode, 1);
+                    }
 
                     self.push_local((*stat).name, var, !0u32);
                     if luaur_common::FFlag::LuauExportValueSyntax.get() {

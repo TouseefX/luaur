@@ -35,9 +35,12 @@ pub fn translate_builtin_math_min_max(
         builtin_check_double(build, arg3, pcpos);
     }
 
-    let args_base = vm_reg_op(args);
+    // `vm_reg_op` asserts the operand is a register, and `FASTCALL2K` passes a
+    // `VmConst` as `args`. C++ only evaluates `vmRegOp(args)` *inside* the
+    // `i >= 4` loop, so it is unreachable for the 2/3 argument forms; hoisting
+    // it above the loop here made the assertion fire on valid input.
     for i in 4..=nparams {
-        let reg = build.vm_reg((args_base + (i - 2)) as u8);
+        let reg = build.vm_reg((vm_reg_op(args) + (i - 2)) as u8);
         builtin_check_double(build, reg, pcpos);
     }
 
@@ -52,7 +55,7 @@ pub fn translate_builtin_math_min_max(
     }
 
     for i in 4..=nparams {
-        let reg = build.vm_reg((args_base + (i - 2)) as u8);
+        let reg = build.vm_reg((vm_reg_op(args) + (i - 2)) as u8);
         let arg = builtin_load_double(build, reg);
         res = build.inst_ir_cmd_ir_op_ir_op(cmd, arg, res);
     }

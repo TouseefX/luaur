@@ -206,7 +206,7 @@ pub unsafe fn execute_gettableks(
 }
 
 #[export_name = "luaur_executeGETTABLEKS"]
-pub unsafe extern "C" fn executeGETTABLEKS(
+pub unsafe extern "C-unwind" fn executeGETTABLEKS(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

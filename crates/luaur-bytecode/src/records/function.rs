@@ -15,4 +15,7 @@ pub struct Function {
     pub(crate) dumpname: String,
     pub(crate) dumpinstoffs: Vec<i32>,
     pub(crate) typeinfo: String,
+    /// Cost-model value written after the feedback vector for an inlinable
+    /// proto (bytecode version 12+).
+    pub(crate) cost: u64,
 }

@@ -153,7 +153,7 @@ unsafe fn lua_d_call_protected(L: *mut lua_State, ra: StkId) {
 }
 
 #[export_name = "luaur_executeFORGPREP"]
-pub unsafe extern "C" fn executeFORGPREP(
+pub unsafe extern "C-unwind" fn executeFORGPREP(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

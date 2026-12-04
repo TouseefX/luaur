@@ -146,6 +146,16 @@ pub fn handle_builtin_effects(
             state.invalidate_heap();
             return; // table.insert does not modify result registers.
         }
+        LuauBuiltinFunction::LBF_TABLE_CLEAR => {
+            state.invalidate_heap();
+            return; // table.clear does not modify result registers.
+        }
+        LuauBuiltinFunction::LBF_TABLE_CREATE => {
+            // C++ `case LBF_TABLE_CREATE: break;` — falls through to the shared
+            // `invalidate_registers_from` below, and does *not* invalidate the heap:
+            // table.create only reads its arguments and writes a fresh table to the
+            // result registers.
+        }
         LuauBuiltinFunction::LBF_RAWSET => {
             state.invalidate_heap();
         }

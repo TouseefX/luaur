@@ -105,7 +105,7 @@ pub unsafe fn execute_dupclosure(
 }
 
 #[export_name = "luaur_executeDUPCLOSURE"]
-pub unsafe extern "C" fn executeDUPCLOSURE(
+pub unsafe extern "C-unwind" fn executeDUPCLOSURE(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

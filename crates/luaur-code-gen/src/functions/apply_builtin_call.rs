@@ -281,6 +281,14 @@ pub fn apply_builtin_call(bfid: LuauBuiltinFunction, types: &mut BytecodeTypes) 
             types.result = LBC_TYPE_NIL;
             types.a = LBC_TYPE_TABLE;
         }
+        LuauBuiltinFunction::LBF_TABLE_CREATE => {
+            types.result = LBC_TYPE_TABLE;
+            types.a = LBC_TYPE_NUMBER;
+        }
+        LuauBuiltinFunction::LBF_TABLE_CLEAR => {
+            types.result = LBC_TYPE_NIL;
+            types.a = LBC_TYPE_TABLE;
+        }
         LuauBuiltinFunction::LBF_RAWSET => {
             types.result = LBC_TYPE_ANY;
             types.a = LBC_TYPE_TABLE;

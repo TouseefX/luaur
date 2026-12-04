@@ -39,7 +39,7 @@ pub unsafe fn lua_v_lessequal(L: *mut lua_State, l: *const TValue, r: *const TVa
 }
 
 #[export_name = "luaur_luaV_lessequal"]
-pub unsafe extern "C" fn lua_v_lessequal_export(
+pub unsafe extern "C-unwind" fn lua_v_lessequal_export(
     L: *mut lua_State,
     l: *const TValue,
     r: *const TValue,

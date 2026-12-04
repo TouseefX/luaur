@@ -62,6 +62,12 @@ impl Compiler {
 
             for i in 0..(*stat).body.size {
                 let body_stat = *(*stat).body.data.add(i);
+                if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                    // `start` is 0, not the argument count: arguments are ordinary
+                    // locals to the release pass, and upstream passes 0u here
+                    // (Compiler.cpp:528).
+                    self.pop_stat_locals(stat, body_stat as *mut _, 0);
+                }
                 self.compile_stat(body_stat);
                 if self.always_terminates(body_stat) {
                     terminates_early = true;
@@ -148,10 +154,30 @@ impl Compiler {
                 *protoflags |= 8; // LPF_INLINABLE = 1 << 3
             }
 
+            // C: `uint64_t costModel = 0;
+            //     if (FFlag::LuauEmitCallFeedback && isInlinable && upvals.empty())
+            //     { protoflags |= LPF_INLINABLE; costModel = modelCost(...); }
+            //     bytecode.endFunction(stackSize, upvals, protoflags, costModel);`
+            // The cost travels with the inlinable flag: version 12+ writes it
+            // into the proto right after the feedback vector.
+            let mut cost_model_for_proto: u64 = 0;
+            if (*protoflags & 8) != 0 {
+                // C++ passes the `builtins` member to `modelCost`, not
+                // `builtinsFold`, so this is valid even when folding is off.
+                cost_model_for_proto = model_cost_ast_node_ast_local_usize_dense_hash_map_ast_expr_call_i32_dense_hash_map_ast_expr_constant(
+                    func_ref.body as *mut AstNode,
+                    func_ref.args.data as *const _,
+                    func_ref.args.size,
+                    &self.builtins,
+                    &self.constants,
+                );
+            }
+
             (*self.bytecode).end_function(
                 self.stack_size as u8,
                 self.upvals.len() as u8,
                 *protoflags,
+                cost_model_for_proto,
             );
 
             {
@@ -166,11 +192,13 @@ impl Compiler {
                 && !self.getfenv_used
                 && !self.setfenv_used
             {
+                // C++ passes the `builtins` member to `modelCost`, not
+                // `builtinsFold`, so this is valid even when folding is off.
                 let cost_model = model_cost_ast_node_ast_local_usize_dense_hash_map_ast_expr_call_i32_dense_hash_map_ast_expr_constant(
                     func_ref.body as *mut AstNode,
                     func_ref.args.data as *const _,
                     func_ref.args.size,
-                    &*self.builtins_fold,
+                    &self.builtins,
                     &self.constants,
                 );
                 let returns_one = if self.always_terminates(func_ref.body as *mut AstStat) {
@@ -196,6 +224,11 @@ impl Compiler {
 
             self.upvals.clear();
             self.stack_size = 0;
+
+            if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                self.free_local_regs.clear();
+            }
+
             self.arg_count = 0;
             self.has_loops = false;
             self.current_function = core::ptr::null_mut();

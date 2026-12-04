@@ -80,11 +80,15 @@ impl Compiler {
         }
 
         let mut var = stat_ref.var;
+        // C++ `tryCompileUnrolledFor` passes the `builtins` member, which is
+        // valid even when builtin folding is disabled (the map is just empty).
+        // `builtins_fold` is null whenever `getfenv`/`setfenv` are in use, and
+        // this path is reachable in exactly that configuration.
         let cost_model = model_cost_ast_node_ast_local_usize_dense_hash_map_ast_expr_call_i32_dense_hash_map_ast_expr_constant(
             stat_ref.body as *mut luaur_ast::records::ast_node::AstNode,
             &var,
             1,
-            unsafe { &*self.builtins_fold },
+            &self.builtins,
             &self.constants,
         );
 

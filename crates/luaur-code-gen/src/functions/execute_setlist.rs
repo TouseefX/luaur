@@ -73,7 +73,7 @@ pub unsafe fn execute_setlist(
 }
 
 #[export_name = "luaur_executeSETLIST"]
-pub unsafe extern "C" fn executeSETLIST(
+pub unsafe extern "C-unwind" fn executeSETLIST(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

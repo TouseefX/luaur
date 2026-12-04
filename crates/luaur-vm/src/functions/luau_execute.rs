@@ -5,8 +5,9 @@
 //! ALL 89 `VM_CASE` opcode arms live HERE as match arms (the per-arm
 //! `vm_case_lvmexecute*.rs` node files are macro-extraction artifacts and
 //! become doc-pointers as their arms land). Control-flow mapping:
-//! `VM_NEXT()` -> `continue 'dispatch`; `VM_CONTINUE(op)` -> set
-//! `continue_op` + `continue 'dispatch`; `goto exit` -> `return`.
+//! `VM_NEXT()` -> `continue 'dispatch`; `VM_CONTINUE(op)` -> `continue
+//! 'dispatch` (every site rewinds `pc` onto the instruction first, so the next
+//! fetch picks the opcode up by itself); `goto exit` -> `return`.
 
 use crate::enums::lua_type::lua_Type;
 use crate::functions::lua_d_call::lua_d_call;
@@ -173,10 +174,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
     // VM_HAS_NATIVE entry: execution may continue in native code.
     if ((*(*L).ci).flags as i32 & LUA_CALLINFO_NATIVE) != 0 && !SINGLE_STEP {
-        let native_cl = clvalue!((*(*L).ci).func);
-        let native_lcl =
-            core::ptr::addr_of!((*native_cl).inner.l).cast::<crate::records::closure::LClosure>();
-        let p = (*native_lcl).p;
+        // C++ lvmexecute.cpp:291 — `Proto* p = L->ci->p`. Reading the cached field
+        // (rather than re-deriving from `ci->func`) matters because a frame whose
+        // `func` slot was left `nil` (e.g. the base frame) still carries a valid `p`.
+        let p = (*(*L).ci).p;
         LUAU_ASSERT!(!(*p).execdata.is_null());
         if let Some(enter) = (*(*L).global).ecb.enter {
             if enter(L, p) == 0 {
@@ -197,14 +198,20 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
             (*l.p).k
         };
 
-        // C++ `VM_CONTINUE(op)` re-dispatches WITHOUT refetching `*pc`.
-        let mut continue_op: Option<u8> = None;
+        // `LOP_BREAK` re-dispatches the instruction in the proto's `debuginsn`
+        // shadow array rather than the byte at `pc` (see the arm). A separate
+        // `bool` keeps the opcode fetch below an unconditional load plus a
+        // `cmove`; carrying it in an `Option<u8>` compiles to a `test`/`jne`
+        // pair instead - a branch that is never taken on any real workload but
+        // sits on every dispatched instruction. The shadowed opcode cannot use
+        // a byte sentinel because `LOP_NOP` is 0 and a real instruction.
+        let (mut op, mut has_shadowed): (u8, bool) = (0, false);
 
         // C++ `dispatch:` label; `VM_NEXT()` == `continue 'dispatch`.
         'dispatch: loop {
             // Note: in C++ this assert block is bypassed by computed goto
             // except in single-step mode; asserts only.
-            if SINGLE_STEP && continue_op.is_none() {
+            if SINGLE_STEP {
                 if (*(*L).global).cb.debugstep.is_some() && !luau_skipstep(LUAU_INSN_OP!(*pc) as u8)
                 {
                     let debugstep = (*(*L).global).cb.debugstep;
@@ -218,10 +225,45 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 }
             }
 
-            let op: u8 = match continue_op.take() {
-                Some(op) => op,
-                None => LUAU_INSN_OP!(*pc) as u8,
-            };
+            // C++ `VM_CONTINUE(op)` re-dispatches the opcode it *names* without
+            // refetching `*pc`; `LOP_BREAK` is the only instruction in the VM
+            // for which those differ.
+            if has_shadowed {
+                has_shadowed = false;
+            } else {
+                op = LUAU_INSN_OP!(*pc) as u8;
+            }
+
+            // --- hot numeric fast path -------------------------------------------------
+            // `LOP_FORNLOOP` gets its own dispatch site here. This is *not* a `match`:
+            // a match would need a jump table / compare chain ahead of the body, and this
+            // body must stay the first thing emitted after the arm tail's dispatch (it
+            // then falls straight into the body with no taken branch). Written as a
+            // single `if`, LLVM emits `cmp $0x39` + `jne` on the *miss* path, which is
+            // already taken anyway.
+            //
+            // Do NOT add a second opcode to this block. Benchmarked: JUMPIFNOTLT here
+            // (before or after) costs fornum 1.01x -> 0.54x and the suite 1.014x ->
+            // 0.903x, because the neighbour forces a taken branch onto FORNLOOP's hot
+            // path and both arms stop being colocated. See docs/PERFORMANCE.md.
+            if !SINGLE_STEP && op == LuauOpcode::LOP_FORNLOOP as u8 {
+                VM_INTERRUPT!(L, pc, base);
+                let insn = *pc;
+                pc = pc.add(1);
+                let ra = VM_REG!(LUAU_INSN_A!(insn), L, base) as *mut TValue;
+                let limit = nvalue!(ra.add(0) as *const TValue);
+                let step = nvalue!(ra.add(1) as *const TValue);
+                let idx = nvalue!(ra.add(2) as *const TValue) + step;
+                setnvalue!(ra.add(2), idx);
+                if if step > 0.0 {
+                    idx <= limit
+                } else {
+                    limit <= idx
+                } {
+                    pc = pc.offset(LUAU_INSN_D!(insn) as isize);
+                }
+                continue 'dispatch;
+            }
 
             // The C++ jump table indexes the opcode byte blindly; so do we.
             match core::mem::transmute::<u8, LuauOpcode>(op) {
@@ -252,11 +294,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     setbvalue!(ra as *mut TValue, LUAU_INSN_B!(insn) as i32);
 
                     pc = pc.add(LUAU_INSN_C!(insn) as usize);
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
 
@@ -1134,11 +1171,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     if luaur_common::FFlag::LuauCallFeedback.get() {
                         continue 'dispatch;
                     } else {
-                        // intentional fallthrough to CALL (C++ case fallthrough; pc
-                        // points at the CALL instruction, so forcing the dispatch op
-                        // is semantically identical)
+                        // intentional fallthrough to CALL (C++ case fallthrough):
+                        // pc points at the CALL instruction, so re-dispatching
+                        // fetches exactly the opcode C++ forces here
                         LUAU_ASSERT!(LUAU_INSN_OP!(*pc) == LuauOpcode::LOP_CALL as u32);
-                        continue_op = Some(LuauOpcode::LOP_CALL as u8);
                         continue 'dispatch;
                     }
                 }
@@ -1173,6 +1209,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     incr_ci!(L);
                     let ci = (*L).ci;
                     (*ci).func = ra;
+                    (*ci).p = {
+                        let cl_ref: &Closure = &*ccl;
+                        cl_ref.inner.l.p
+                    };
                     (*ci).base = ra.add(1);
                     // note: technically UB since we haven't reallocated the stack yet
                     (*ci).top = argtop.add((*ccl).stacksize as usize);
@@ -1320,6 +1360,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     incr_ci!(L);
                     let ci = (*L).ci;
                     (*ci).func = ra;
+                    (*ci).p = {
+                        let cl_ref: &Closure = &*ccl;
+                        cl_ref.inner.l.p
+                    };
                     (*ci).base = ra.add(1);
                     // note: technically UB since we haven't reallocated the stack yet
                     (*ci).top = argtop.add((*ccl).stacksize as usize);
@@ -1501,10 +1545,8 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     LUAU_ASSERT!(isLua!((*L).ci));
 
                     let nextcl = clvalue!((*cip).func);
-                    let nextproto = {
-                        let l = &(*nextcl).inner.l;
-                        l.p
-                    };
+                    // C++ lvmexecute.cpp:1317 — `Proto* nextproto = cip->p`.
+                    let nextproto = (*cip).p;
 
                     // VM_HAS_NATIVE
                     if ((*cip).flags as i32 & LUA_CALLINFO_NATIVE) != 0 && !SINGLE_STEP {
@@ -1530,11 +1572,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     pc = pc.add(1);
 
                     pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
 
@@ -1549,11 +1586,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     } else {
                         LUAU_INSN_D!(insn) as isize
                     });
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
 
@@ -1568,11 +1600,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     } else {
                         0
                     });
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPIFEQ => {
@@ -1590,11 +1617,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             } else {
                                 1
                             });
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         }};
                     }
@@ -1723,11 +1745,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         jump_and_next!(res == 1);
                     } else {
                         pc = pc.offset(1);
-                        let p = {
-                            let l = &(*cl).inner.l;
-                            l.p
-                        };
-                        LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                         continue 'dispatch;
                     }
                 }
@@ -1746,11 +1763,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             } else {
                                 1
                             });
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         }};
                     }
@@ -1879,11 +1891,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         jump_and_next!(res == 0);
                     } else {
                         pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                        let p = {
-                            let l = &(*cl).inner.l;
-                            l.p
-                        };
-                        LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                         continue 'dispatch;
                     }
                 }
@@ -1902,11 +1909,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             } else {
                                 1
                             });
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         }};
                     }
@@ -1950,11 +1952,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             } else {
                                 1
                             });
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         }};
                     }
@@ -1998,11 +1995,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             } else {
                                 1
                             });
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         }};
                     }
@@ -2044,11 +2036,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             } else {
                                 1
                             });
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         }};
                     }
@@ -3157,11 +3144,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             LUAU_INSN_D!(insn) as isize
                         },
                     );
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_FORNLOOP => {
@@ -3190,11 +3172,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         limit <= idx
                     } {
                         pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                        let p = {
-                            let l = &(*cl).inner.l;
-                            l.p
-                        };
-                        LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                         continue 'dispatch;
                     } else {
                         // fallthrough to exit
@@ -3342,11 +3319,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     }
 
                     pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_FORGLOOP => {
@@ -3399,13 +3371,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                                 setobj_2_s!(L, ra.add(4), e as *const TValue);
 
                                 pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                                let p = {
-                                    let l = &(*cl).inner.l;
-                                    l.p
-                                };
-                                LUAU_ASSERT!(
-                                    (pc.offset_from((*p).code) as u32) < (*p).sizecode as u32
-                                );
                                 continue 'dispatch;
                             }
 
@@ -3428,13 +3393,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                                 setobj_2_s!(L, ra.add(4), gval!(n) as *const TValue);
 
                                 pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                                let p = {
-                                    let l = &(*cl).inner.l;
-                                    l.p
-                                };
-                                LUAU_ASSERT!(
-                                    (pc.offset_from((*p).code) as u32) < (*p).sizecode as u32
-                                );
                                 continue 'dispatch;
                             }
 
@@ -3484,11 +3442,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         } else {
                             LUAU_INSN_D!(insn) as isize
                         });
-                        let p = {
-                            let l = &(*cl).inner.l;
-                            l.p
-                        };
-                        LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                         continue 'dispatch;
                     }
                 }
@@ -3517,11 +3470,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     }
 
                     pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_FORGPREP_NEXT => {
@@ -3548,11 +3496,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     }
 
                     pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_NATIVECALL => {
@@ -3757,11 +3700,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     pc = pc.add(1);
 
                     pc = pc.offset(LUAU_INSN_D!(insn) as isize);
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
 
@@ -3785,11 +3723,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     pc = pc.add(1);
 
                     pc = pc.offset(LUAU_INSN_E!(insn) as isize);
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_FASTCALL => {
@@ -3851,11 +3784,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                             // skip instructions that compute function as well as CALL
                             pc = pc.add((skip + 1) as usize);
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         } else {
                             // continue execution through the fallback code
@@ -4000,11 +3928,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                             // skip instructions that compute function as well as CALL
                             pc = pc.add((skip + 1) as usize);
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         } else {
                             // continue execution through the fallback code
@@ -4059,11 +3982,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                             // skip instructions that compute function as well as CALL
                             pc = pc.add((skip + 1) as usize);
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         } else {
                             // continue execution through the fallback code
@@ -4118,11 +4036,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                             // skip instructions that compute function as well as CALL
                             pc = pc.add((skip + 1) as usize);
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         } else {
                             // continue execution through the fallback code
@@ -4184,11 +4097,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                             // skip instructions that compute function as well as CALL
                             pc = pc.add((skip + 1) as usize);
-                            let p = {
-                                let l = &(*cl).inner.l;
-                                l.p
-                            };
-                            LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                             continue 'dispatch;
                         } else {
                             // continue execution through the fallback code
@@ -4207,10 +4115,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     };
                     LUAU_ASSERT!(!(*proto).debuginsn.is_null());
 
-                    let op = *(*proto)
+                    let shadowed = *(*proto)
                         .debuginsn
                         .add(pc.offset_from((*proto).code) as usize);
-                    LUAU_ASSERT!(op != LuauOpcode::LOP_BREAK as u8);
+                    LUAU_ASSERT!(shadowed != LuauOpcode::LOP_BREAK as u8);
 
                     if (*(*L).global).cb.debugbreak.is_some() {
                         let debugbreak = (*(*L).global).cb.debugbreak;
@@ -4224,8 +4132,10 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         }
                     }
 
-                    // VM_CONTINUE(op): re-dispatch the original opcode without refetching
-                    continue_op = Some(op);
+                    // VM_CONTINUE(shadowed): `pc` still points at this
+                    // LOP_BREAK, so the shadowed opcode has to be carried over.
+                    op = shadowed;
+                    has_shadowed = true;
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPXEQKNIL => {
@@ -4244,11 +4154,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             1
                         },
                     );
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPXEQKB => {
@@ -4269,11 +4174,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             1
                         },
                     );
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPXEQKN => {
@@ -4297,11 +4197,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             1
                         },
                     );
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_JUMPXEQKS => {
@@ -4324,11 +4219,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                             1
                         },
                     );
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_GETUDATAKS => {
@@ -4431,7 +4321,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     VM_PATCH_AUX_SLOT(pc.sub(1), kidx, 0);
 
                     pc = pc.sub(2);
-                    continue_op = Some(LuauOpcode::LOP_GETTABLEKS as u8); // VM_CONTINUE
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_SETUDATAKS => {
@@ -4528,7 +4417,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     VM_PATCH_AUX_SLOT(pc.sub(1), kidx, 0);
 
                     pc = pc.sub(2);
-                    continue_op = Some(LuauOpcode::LOP_SETTABLEKS as u8); // VM_CONTINUE
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_NAMECALLUDATA => {
@@ -4668,7 +4556,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     VM_PATCH_AUX_SLOT(pc.sub(1), kidx, 0);
 
                     pc = pc.sub(2);
-                    continue_op = Some(LuauOpcode::LOP_NAMECALL as u8); // VM_CONTINUE
                     continue 'dispatch;
                 }
                 LuauOpcode::LOP_NEWCLASSMEMBER => {
@@ -4702,11 +4589,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                     if !ttisfunction!(ra as *const TValue) {
                         pc = pc.offset(LUAU_INSN_D!(insn) as isize - 1);
-                        let p = {
-                            let l = &(*cl).inner.l;
-                            l.p
-                        };
-                        LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                         continue 'dispatch;
                     }
 
@@ -4718,11 +4600,6 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         pc = pc.offset(LUAU_INSN_D!(insn) as isize - 1);
                     }
 
-                    let p = {
-                        let l = &(*cl).inner.l;
-                        l.p
-                    };
-                    LUAU_ASSERT!((pc.offset_from((*p).code) as u32) < (*p).sizecode as u32);
                     continue 'dispatch;
                 }
 

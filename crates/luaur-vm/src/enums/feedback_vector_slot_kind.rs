@@ -3,4 +3,5 @@
 #[repr(C)]
 pub enum FeedbackVectorSlotKind {
     CALL_TARGET,
+    CONSTRUCT,
 }

@@ -14,6 +14,7 @@ pub mod cost;
 pub mod cost_visitor;
 pub mod expr_constant_change;
 pub mod fenv_visitor;
+pub mod free_local;
 pub mod function;
 pub mod function_visitor;
 pub mod hasher;

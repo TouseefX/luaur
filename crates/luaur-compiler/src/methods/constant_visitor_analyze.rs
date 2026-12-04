@@ -50,16 +50,23 @@ impl<'a> ConstantVisitor<'a> {
             result = self.analyze(expr.expr);
         } else if unsafe { ast_node_is::<AstExprConstantNil>(&*node_ptr) } {
             result.r#type = Type::Type_Nil;
-        } else if let Some(expr) = unsafe { ast_node_as::<AstExprConstantBool>(node_ptr).as_mut() } {
+        } else if let Some(expr) = unsafe { ast_node_as::<AstExprConstantBool>(node_ptr).as_mut() }
+        {
             result.r#type = Type::Type_Boolean;
             result.data.value_boolean = expr.value;
-        } else if let Some(expr) = unsafe { ast_node_as::<AstExprConstantNumber>(node_ptr).as_mut() } {
+        } else if let Some(expr) =
+            unsafe { ast_node_as::<AstExprConstantNumber>(node_ptr).as_mut() }
+        {
             result.r#type = Type::Type_Number;
             result.data.value_number = expr.value;
-        } else if let Some(expr) = unsafe { ast_node_as::<AstExprConstantInteger>(node_ptr).as_mut() } {
+        } else if let Some(expr) =
+            unsafe { ast_node_as::<AstExprConstantInteger>(node_ptr).as_mut() }
+        {
             result.r#type = Type::Type_Integer;
             result.data.value_integer64 = expr.value;
-        } else if let Some(expr) = unsafe { ast_node_as::<AstExprConstantString>(node_ptr).as_mut() } {
+        } else if let Some(expr) =
+            unsafe { ast_node_as::<AstExprConstantString>(node_ptr).as_mut() }
+        {
             result.r#type = Type::Type_String;
             result.data.value_string = expr.value.data;
             result.string_length = expr.value.size as core::ffi::c_uint;
@@ -146,13 +153,16 @@ impl<'a> ConstantVisitor<'a> {
                 }
             } else if self.fold_library_k {
                 if let Some(eg) = unsafe {
-                    ast_node_as::<AstExprGlobal>(expr.expr as *mut luaur_ast::records::ast_node::AstNode)
-                        .as_mut()
+                    ast_node_as::<AstExprGlobal>(
+                        expr.expr as *mut luaur_ast::records::ast_node::AstNode,
+                    )
+                    .as_mut()
                 } {
                     if eg.name.operator_eq_c_char(c"math".as_ptr()) {
                         result = fold_builtin_math(expr.index);
                     }
-                    if !self.library_member_constant_cb.is_none() && result.r#type == Type::Type_Unknown
+                    if !self.library_member_constant_cb.is_none()
+                        && result.r#type == Type::Type_Unknown
                     {
                         unsafe {
                             (self.library_member_constant_cb.unwrap())(
@@ -249,10 +259,14 @@ impl<'a> ConstantVisitor<'a> {
                     false_expr
                 };
             }
-        } else if let Some(expr) = unsafe { ast_node_as::<AstExprInterpString>(node_ptr).as_mut() } {
+        } else if let Some(expr) = unsafe { ast_node_as::<AstExprInterpString>(node_ptr).as_mut() }
+        {
             let mut only_constant = true;
             for i in 0..expr.expressions.size {
-                if self.analyze(unsafe { *expr.expressions.data.add(i) }).r#type != Type::Type_String
+                if self
+                    .analyze(unsafe { *expr.expressions.data.add(i) })
+                    .r#type
+                    != Type::Type_String
                 {
                     only_constant = false;
                 }

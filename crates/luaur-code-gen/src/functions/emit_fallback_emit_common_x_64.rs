@@ -75,10 +75,10 @@ pub fn emit_fallback(
         IrOp::ir_op(),
     );
 
-    // rBase = rbp in this crate.
+    // C++ EmitCommonX64.h: `constexpr RegisterX64 rBase = r14;`
     call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
         SizeX64::qword,
-        OperandX64::reg(RegisterX64::rbp),
+        OperandX64::reg(r_base()),
         IrOp::ir_op(),
     );
     call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
@@ -96,4 +96,11 @@ pub fn emit_fallback(
     ));
 
     emit_update_base(build);
+}
+
+// C++ EmitCommonX64.h: `inline constexpr RegisterX64 rBase = r14;`
+const fn r_base() -> RegisterX64 {
+    RegisterX64 {
+        bits: (14u8 << RegisterX64::INDEX_SHIFT) | SizeX64::qword as u8,
+    }
 }

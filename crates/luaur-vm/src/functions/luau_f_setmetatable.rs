@@ -1,5 +1,5 @@
-use crate::functions::lua_c_barrierf::lua_c_barrierf;
 use crate::macros::hvalue::hvalue;
+use crate::macros::lua_c_objbarrier::luaC_objbarrier;
 use crate::macros::sethvalue::sethvalue;
 use crate::macros::ttistable::ttistable;
 use crate::records::lua_table::LuaTable;
@@ -26,29 +26,7 @@ pub unsafe fn luau_f_setmetatable(
         let mt = hvalue!(args);
         (*t).metatable = mt;
 
-        // luaC_objbarrier(L, t, mt);
-        // The barrier logic: if (isblack(p) && iswhite(o)) luaC_barrierf(L, p, o);
-        let p_gco = t as *mut crate::records::gc_object::GCObject;
-        let o_gco = mt as *mut crate::records::gc_object::GCObject;
-
-        // Layout for bit use in `marked` field:
-        // bit 0,1 - WHITEBITS (1 | 2 = 3)
-        // bit 2 - BLACKBIT (4)
-        let is_black = ((*p_gco).gch.marked & (1 << 2)) != 0;
-        let is_white = ((*o_gco).gch.marked & 3) != 0;
-
-        if is_black && is_white {
-            // The dependency's stub signature is currently parameterless, but we must emit the correct call site.
-            // We cast the function pointer to the correct signature to allow the code to compile against the real logic.
-            type LuaCBarrierfFn = unsafe fn(
-                *mut crate::records::lua_state::lua_State,
-                *mut crate::records::gc_object::GCObject,
-                *mut crate::records::gc_object::GCObject,
-            );
-            let lua_c_barrierf_ptr =
-                lua_c_barrierf as *const core::ffi::c_void as *const LuaCBarrierfFn;
-            (*lua_c_barrierf_ptr)(L, p_gco, o_gco);
-        }
+        luaC_objbarrier!(L, t, mt);
 
         sethvalue!(L, res, t);
         return 1;

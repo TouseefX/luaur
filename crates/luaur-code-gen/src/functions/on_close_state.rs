@@ -1,3 +1,4 @@
+use crate::functions::on_close_state_standalone::close_standalone_context_if_owned;
 use crate::type_aliases::lua_state::lua_State;
 use luaur_vm::records::lua_execution_callbacks::lua_ExecutionCallbacks;
 
@@ -10,6 +11,12 @@ pub fn on_close_state(L: *mut lua_State) {
         let l_internal = L as *mut luaur_vm::records::lua_state::lua_State;
         let global = (*l_internal).global;
         if !global.is_null() {
+            // A StandaloneCodeGenContext is owned by the single VM that owns it,
+            // so closing that VM destroys it (C++ `StandaloneCodeGenContext::
+            // onCloseState` does `delete this`). A SharedCodeGenContext outlives
+            // its VMs and must be left untouched.
+            close_standalone_context_if_owned((*global).ecb.context);
+
             (*global).ecb = lua_ExecutionCallbacks {
                 context: core::ptr::null_mut(),
                 close: None,
@@ -26,6 +33,6 @@ pub fn on_close_state(L: *mut lua_State) {
 }
 
 #[export_name = "luaur_on_close_state"]
-pub unsafe extern "C" fn on_close_state_export(L: *mut lua_State) {
+pub unsafe extern "C-unwind" fn on_close_state_export(L: *mut lua_State) {
     on_close_state(L);
 }

@@ -17,6 +17,7 @@ impl ValueVisitor {
         ValueVisitor {
             globals: globals_owned,
             variables: variables_owned,
+            block_owner_stack: Vec::new(),
         }
     }
 }

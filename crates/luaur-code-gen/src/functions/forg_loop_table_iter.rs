@@ -36,7 +36,7 @@ pub unsafe fn forg_loop_table_iter(
 }
 
 #[export_name = "luaur_forgLoopTableIter"]
-pub unsafe extern "C" fn forgLoopTableIter(
+pub unsafe extern "C-unwind" fn forgLoopTableIter(
     L: *mut LuaState,
     h: *mut core::ffi::c_void,
     index: i32,

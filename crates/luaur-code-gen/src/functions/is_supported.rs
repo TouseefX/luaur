@@ -40,17 +40,20 @@ pub fn is_supported() -> bool {
         }
     }
 
-    #[cfg(CODEGEN_TARGET_X64)]
-    {
+    // `CODEGEN_TARGET_X64` / `CODEGEN_TARGET_A64` are ordinary `const bool`s
+    // derived from `target_arch`, not build-script cfgs - nothing emits
+    // `--cfg CODEGEN_TARGET_*`. Guarding these blocks with `#[cfg(...)]` around
+    // them therefore silently deleted the whole feature check on every target:
+    // `cfg(CODEGEN_TARGET_X64)` is a bare name that rustc assumes might be set,
+    // so it is *not* an error, it is just never true. On aarch64 that made
+    // `is_supported()` fall straight through to `false`, which is why codegen
+    // never worked on ARM. Branch on the constants instead.
+    if CODEGEN_TARGET_X64 {
         // CPU feature check for AVX1/VEX encoded XMM ops and ROUNDSD via SSE4.1.
-        // Use the same CPUID leaf as the C++ code: EAX=1.
-        //
-        // We use is_x86_feature_detected! which is supported on wasm32 for
-        // non-native targets behind cfg; this function is native-only so it is
-        // fine to rely on x86 intrinsics when compiling for x86.
+        // Same CPUID leaf as the C++ code: EAX=1.
         #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
         {
-            use core::arch::x86::__cpuid;
+            use core::arch::x86_64::__cpuid;
 
             let cpuinfo = unsafe { __cpuid(1) };
             // https://en.wikipedia.org/wiki/CPUID#EAX=1:_Processor_Info_and_Feature_Bits
@@ -68,8 +71,7 @@ pub fn is_supported() -> bool {
         return true;
     }
 
-    #[cfg(CODEGEN_TARGET_A64)]
-    {
+    if CODEGEN_TARGET_A64 {
         return true;
     }
 

@@ -9,6 +9,7 @@ use crate::records::class_shape::ClassShape;
 use crate::records::constant::Constant;
 use crate::records::debug_local_bytecode_builder::DebugLocal;
 use crate::records::debug_upval::DebugUpval;
+use crate::records::feedback_slot::FeedbackSlotKind;
 use crate::records::function::Function;
 use crate::records::table_shape::TableShape;
 use crate::records::typed_local_bytecode_builder::TypedLocal;
@@ -18,6 +19,7 @@ use alloc::vec::Vec;
 use core::cmp;
 use luaur_common::enums::luau_bytecode_tag::LuauBytecodeTag;
 use luaur_common::enums::luau_feedback_type::LuauFeedbackType;
+use luaur_common::enums::luau_proto_flag::LuauProtoFlag;
 use luaur_common::macros::luau_assert::LUAU_ASSERT;
 use luaur_common::FFlag;
 
@@ -197,13 +199,49 @@ impl BytecodeBuilder {
             write_byte(ss, 0);
         }
 
-        if FFlag::LuauEmitCallFeedback.get() {
-            // Feedback Slots
-            write_var_int(ss, self.fb_slots.len() as u64);
-            for &pc in &self.fb_slots {
-                write_byte(ss, LuauFeedbackType::LFT_CALLTARGET as u8);
-                write_var_int(ss, pc as u64);
+        if FFlag::LuauEmitCallFeedback.get() || FFlag::DebugLuauUserDefinedClasses.get() {
+            // Feedback Slots. Bytecode version 13 writes an explicit kind byte
+            // per slot so that `LFT_CONSTRUCT` slots (which carry a table-shape
+            // id rather than a pc) can appear alongside call targets.
+            // `LuauCompileRefactorFeedback` is the upstream switch between the
+            // v12 fixed-kind layout and this one; it is on for any build that
+            // emits version 13 or above.
+            if FFlag::LuauCompileRefactorFeedback.get() || FFlag::DebugLuauUserDefinedClasses.get()
+            {
+                write_var_int(ss, self.fb_slots.len() as u64);
+
+                for slot in &self.fb_slots {
+                    match slot.kind {
+                        FeedbackSlotKind::CALLTARGET => {
+                            write_byte(ss, LuauFeedbackType::LFT_CALLTARGET as u8);
+                            write_var_int(ss, slot.pc_or_shape as u64);
+                        }
+                        FeedbackSlotKind::CONSTRUCT => {
+                            write_byte(ss, LuauFeedbackType::LFT_CONSTRUCT as u8);
+                            write_var_int(ss, slot.pc_or_shape as u64);
+                        }
+                    }
+                }
+            } else {
+                // Pre-v13 layout: every entry is implicitly a call target.
+                write_var_int(ss, self.fb_slots.len() as u64);
+
+                for slot in &self.fb_slots {
+                    LUAU_ASSERT!(slot.kind == FeedbackSlotKind::CALLTARGET);
+                    write_byte(ss, LuauFeedbackType::LFT_CALLTARGET as u8);
+                    write_var_int(ss, slot.pc_or_shape as u64);
+                }
             }
+        } else {
+            // Upstream writes an explicit empty feedback vector when call
+            // feedback is disabled; the loader reads `feedbackvecsize`
+            // unconditionally for version >= 11.
+            write_var_int(ss, 0);
+        }
+
+        // Version 12+ stores the cost model alongside an inlinable proto.
+        if (flags & LuauProtoFlag::LPF_INLINABLE as u8) != 0 {
+            write_var_int(ss, self.current_cost);
         }
     }
 }

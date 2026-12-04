@@ -89,6 +89,11 @@ pub fn set_all_flags(value: bool) {
     FFlag::LuauDirectFieldGet.set(value);
     FFlag::LuauDisallowRedefiningBuiltinTypes.set(value);
     FFlag::LuauEmitCallFeedback.set(value);
+    // `LuauCompileReuseLocalRegs` and `LuauCompileReuseLowersLimit` are
+    // deliberately NOT listed here. They are declared default-`true` (see their
+    // definitions) because they mirror a behaviour the reference compiler always
+    // runs with; `set_all_flags(false)` must not be able to switch them off and
+    // silently reintroduce the 200-live-local divergence.
     FFlag::LuauErrorTolerantPrettyPrinting.set(value);
     FFlag::LuauExplicitTypeInstantiationSupport.set(value);
     // Experimental "export values" syntax is intentionally NOT enabled here: it
@@ -238,6 +243,8 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauCheckFunctionStatementTypes);
     // VM/src/lvmexecute.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauClosureUsageCounter);
+    // VM/src/lvmload.cpp
+    crate::LUAU_FASTFLAGVARIABLE!(LuauLoadExplicitGcDisable);
     // CodeGen/src/EmitInstructionX64.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCodeGenCallWrapperEmitInst);
     // CodeGen/src/IrTranslateBuiltins.cpp
@@ -316,6 +323,24 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauDisallowRedefiningBuiltinTypes);
     // Compiler/src/Compiler.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauEmitCallFeedback);
+    // Compiler/src/Compiler.cpp. Upstream declares these `LUAU_FASTFLAGVARIABLE`
+    // (default `false`) and relies on `setLuauFlagsDefault()` to turn them on for
+    // every CLI entry point (CLI/src/Flags.cpp:42 enables *every* `Luau*` flag).
+    // Here they are declared `true` instead: a process that never calls
+    // `set_all_flags` must still compile what the reference compiler compiles,
+    // and the unit tests never call it. `ReuseLocalRegs` is the one that changes
+    // emitted bytecode; `ReuseLowersLimit` must move in lockstep because it
+    // selects `activeLocals` as the quantity the 200-local limit counts --
+    // see docs/OPEN_BUGS.md #4.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileReuseLocalRegs, true);
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileReuseLowersLimit, true);
+    // Bytecode/src/BytecodeBuilder.cpp
+    // Switches the feedback vector to the per-slot `kind` byte layout that
+    // bytecode version 13 writes.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileRefactorFeedback);
+    // Bytecode/src/BytecodeBuilder.cpp
+    // Gates LOP_FASTPCALL, which is what makes the compiler emit version 14.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileFastpcall);
     // Ast/src/PrettyPrinter.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauErrorTolerantPrettyPrinting);
     // Analysis/src/TypeInfer.cpp
@@ -338,6 +363,19 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauInstantiationUsesPolarity);
     // Compiler/src/Builtins.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerBufferFastcalls);
+    // Compiler/src/Builtins.cpp. Declared with the upstream default (`false`);
+    // the CLI enables it through `set_all_flags(true)`, exactly like every other
+    // non-Debug flag. Defaulting it to `true` here instead made the unit tests
+    // (which never call `set_all_flags`) see a `FASTCALL` for a builtin their
+    // committed bytecode expectations predate.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileTableBuiltinsCreateClear);
+
+    // VM/src/lstrlib.cpp (upstream release/745, #2981 / #2988). Both ship as
+    // *dynamic* fast flags defaulting to `false` upstream - they are only on in
+    // Roblox. Declared here with the same default; `set_all_flags(true)` (the
+    // CLI path) turns them on, matching how the reference CLI is configured.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauOptimizeStringGsub);
+    crate::LUAU_FASTFLAGVARIABLE!(LuauOptimizeStringSplit);
     // Compiler/src/Builtins.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauIntegerFastcalls);
     // VM/src/lintlib.cpp

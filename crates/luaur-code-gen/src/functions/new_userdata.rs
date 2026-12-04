@@ -27,7 +27,7 @@ pub unsafe fn new_userdata(L: *mut lua_State, s: usize, tag: i32) -> *mut Udata 
 }
 
 #[export_name = "luaur_newUserdata"]
-pub unsafe extern "C" fn newUserdata(
+pub unsafe extern "C-unwind" fn newUserdata(
     L: *mut lua_State,
     s: usize,
     tag: c_int,

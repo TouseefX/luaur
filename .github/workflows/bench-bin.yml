@@ -1,0 +1,199 @@
+name: Bench binary
+
+# Builds the benchmark CLI with the `hyper` profile so measurements come from a
+# binary a normal `cargo build` produced.
+#
+# Each variant is published to its own `ci-dist-<variant>` branch rather than as
+# a workflow artifact: artifacts are served from blob storage (not reachable from
+# every environment that fetches results), whereas a branch is plain git.
+on:
+  push:
+    branches: ["arena/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  bench-bin:
+    name: Build run_luau (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # What rustc produces by default: generic x86-64.
+          - variant: generic
+            flags: ""
+          # Tuned for the benchmark host. The C++ reference is compiled for the
+          # machine it runs on, so an untuned Rust build understates this port.
+          - variant: znver3
+            flags: "-C target-cpu=znver3"
+          - variant: native
+            flags: "-C target-cpu=native"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          # llvm-profdata has to come from the same LLVM as rustc: the distro copy
+          # is an older major and rejects the raw profiles this rustc emits
+          # ("raw profile format version = 11; expected version = 10").
+          components: llvm-tools-preview
+
+      - name: Cache cargo + target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: bench-${{ matrix.variant }}
+
+      - name: Profile the interpreter
+        env:
+          EXTRA: ${{ matrix.flags }}
+        run: |
+          # Everything here is best-effort: the point is to end up with a merged
+          # profile if one can be produced, and to say clearly why not if not.
+          PGO="$RUNNER_TEMP/pgo"
+          rm -rf "$PGO"; mkdir -p "$PGO/raw"
+          export PGO EXTRA
+          # Route the script's output into annotations: the job log is not
+          # readable from every environment that consumes these binaries, and
+          # llvm-profdata's message is the only thing that explains a failed merge.
+          bash .github/scripts/pgo-build.sh 2>&1 | while IFS= read -r line; do
+            case "$line" in
+              ::notice*) echo "$line" ;;
+              *) echo "::notice title=pgo-out::$(printf '%s' "$line" | tr '\n' ' ' | fold -s -w 800)" ;;
+            esac
+          done
+
+      - name: Build with profile
+        env:
+          EXTRA: ${{ matrix.flags }}
+        run: |
+          set -uo pipefail
+          PGO="$RUNNER_TEMP/pgo"
+          if [ -s "$PGO/merged.profdata" ]; then
+            export RUSTFLAGS="$EXTRA -Cprofile-use=$PGO/merged.profdata"
+            echo "::notice title=pgo::using merged profile"
+          else
+            export RUSTFLAGS="$EXTRA"
+            echo "::warning title=pgo::no profile; building without one"
+          fi
+          mark() { echo "::error title=stage::$1"; }
+          trap 'rc=$?; [ "$rc" = 0 ] || mark "exit $rc at: $BASH_COMMAND"' EXIT
+          if ! cargo build --profile hyper --bin run_luau --bin run_luau_jit --locked > build.log 2>&1; then
+            { grep -E '^(error|warning: unused)' -A 6 build.log || true; } | head -60 || true
+            plain=$(sed -r 's/\x1b\[[0-9;]*[mK]//g' build.log)
+            printf '%s\n' "$plain" > build.plain.log
+            found=0
+            while IFS= read -r chunk; do
+              found=1
+              echo "::error title=rustc::${chunk}"
+            done < <(grep -E '^error(\[E[0-9]+\])?:' -A 5 build.plain.log 2>/dev/null | head -40 || true)
+            if [ "$found" = 0 ]; then
+              while IFS= read -r chunk; do
+                echo "::error title=rustc-tail::${chunk}"
+              done < <(tail -c 1500 build.plain.log | tr '\n' ' ' | fold -s -w 850 || true)
+            fi
+            exit 1
+          fi
+          ls -la target/hyper/run_luau
+
+      - name: Publish binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist && cd dist
+          cp ../target/hyper/run_luau "run_luau-hyper-${{ matrix.variant }}"
+          # The same binary with the native code generator (LUAU_CODEGEN=1) available.
+          cp ../target/hyper/run_luau_jit "run_luau_jit-hyper-${{ matrix.variant }}"
+          printf 'variant: %s\nflags: %s\ncommit: %s\n' \
+            "${{ matrix.variant }}" "${{ matrix.flags }}" "${{ github.sha }}" > README.txt
+          git init -q -b out
+          git config user.email "ci@github.com"
+          git config user.name "ci"
+          git add -A
+          git commit -q -m "run_luau-hyper-${{ matrix.variant }} @ ${{ github.sha }}"
+          git push -q --force \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/ci-dist-${{ matrix.variant }}
+          echo "published ci-dist-${{ matrix.variant }}"
+
+  # Builds the reference C++ Luau CLI and publishes it to `ci-dist-cppluau`.
+  #
+  # This exists so any "luaur is faster than C++ Luau" claim is measured JIT
+  # against JIT. The upstream CLI links Luau.CodeGen unconditionally, and
+  # `luau --codegen` turns it on; without this binary the comparison silently
+  # pits luaur's native codegen against C++ Luau's *interpreter*, which is not
+  # a like-for-like result.
+  cpp-luau:
+    name: Build C++ Luau 0.746
+    # Pinned to 22.04 (glibc 2.35) rather than ubuntu-latest (26.04, glibc
+    # 2.43): the published binary has to run on the machines that consume it,
+    # and a 26.04-built binary needs GLIBC_2.38/2.43 and CXXABI_1.3.15, which
+    # older hosts do not have. Keep this pinned.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch upstream 0.746
+        run: |
+          set -euo pipefail
+          curl -sSL -o luau.tar.gz \
+            "https://codeload.github.com/luau-lang/luau/tar.gz/refs/tags/0.746"
+          tar xzf luau.tar.gz
+
+      - name: Configure
+        working-directory: luau-0.746
+        run: |
+          set -euo pipefail
+          # Release + LTO + tuned for the host, matching how the rig builds
+          # this reference (see docs/PERFORMANCE.md).
+          cmake -B build -DCMAKE_BUILD_TYPE=Release \
+            -DLUAU_BUILD_TESTS=OFF \
+            -DCMAKE_CXX_FLAGS="-O3 -flto -march=znver3 -static-libstdc++ -static-libgcc"
+
+      - name: Build
+        working-directory: luau-0.746
+        run: |
+          set -euo pipefail
+          cmake --build build --target Luau.Repl.CLI -j"$(nproc)"
+          ls -la build/luau
+
+      - name: Verify codegen is available
+        working-directory: luau-0.746
+        run: |
+          set -euo pipefail
+          # `--codegen` must be accepted and the binary must print the same
+          # checksum with and without it; otherwise the build is not usable as
+          # a JIT reference and the job should fail rather than publish it.
+          echo 'local s=0 for i=1,1000 do s=s+i end print(s)' > /tmp/t.luau
+          a=$(./build/luau /tmp/t.luau)
+          b=$(./build/luau --codegen /tmp/t.luau)
+          echo "interp=$a codegen=$b"
+          [ "$a" = "$b" ] || { echo "::error title=codegen::JIT result differs from interpreter"; exit 1; }
+          [ "$a" = "500500" ] || { echo "::error title=codegen::unexpected result $a"; exit 1; }
+
+      - name: Publish binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist && cd dist
+          cp ../luau-0.746/build/luau "luau-cpp-0.746"
+          printf 'upstream: luau 0.746\ncommit: %s\n' "${{ github.sha }}" > README.txt
+          git init -q -b out
+          git config user.email "ci@github.com"
+          git config user.name "ci"
+          git add -A
+          git commit -q -m "luau-cpp-0.746 @ ${{ github.sha }}"
+          git push -q --force \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/ci-dist-cppluau
+          echo "published ci-dist-cppluau"

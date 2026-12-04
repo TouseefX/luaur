@@ -58,6 +58,16 @@ pub struct Compiler {
     pub getfenv_used: bool,
     pub setfenv_used: bool,
     pub local_stack: Vec<*mut AstLocal>,
+    // Live-local count for the 200 limit, as opposed to `local_stack.len()`.
+    // They diverge once `pop_stat_locals` releases a local without popping it.
+    pub active_locals: usize,
+    // How many live locals still occupy each register. A register whose count
+    // drops to zero is the only one that may be handed to a new local.
+    pub local_uses: [i32; 256],
+    // Registers that held a captured local; their values must not be moved
+    // across a closure boundary.
+    pub reg_captured: [bool; 256],
+    pub free_local_regs: Vec<crate::records::free_local::FreeLocal>,
     pub upvals: Vec<*mut AstLocal>,
     pub loop_jumps: Vec<LoopJump>,
     pub loops: Vec<Loop>,

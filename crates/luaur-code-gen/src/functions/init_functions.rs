@@ -5,7 +5,7 @@ use luaur_vm::type_aliases::stk_id::StkId;
 use luaur_vm::type_aliases::t_value::TValue;
 use luaur_vm::type_aliases::tms::TMS;
 
-extern "C" {
+extern "C-unwind" {
     #[link_name = "luaur_luaV_lessthan"]
     pub fn luaV_lessthan(L: *mut lua_State, l: *const TValue, r: *const TValue)
         -> core::ffi::c_int;
@@ -88,6 +88,133 @@ extern "C" {
     #[link_name = "luaur_luaV_concat"]
     pub fn luaV_concat(L: *mut lua_State, total: core::ffi::c_int, last: core::ffi::c_int);
 
+    #[link_name = "luaur_forgLoopTableIter"]
+    pub fn forgLoopTableIter(
+        L: *mut lua_State,
+        h: *mut core::ffi::c_void,
+        index: core::ffi::c_int,
+        ra: *mut TValue,
+    ) -> bool;
+    #[link_name = "luaur_forgLoopNodeIter"]
+    pub fn forgLoopNodeIter(
+        L: *mut lua_State,
+        h: *mut core::ffi::c_void,
+        index: core::ffi::c_int,
+        ra: *mut TValue,
+    ) -> bool;
+    #[link_name = "luaur_forgLoopNonTableFallback"]
+    pub fn forgLoopNonTableFallback(
+        L: *mut lua_State,
+        insnA: core::ffi::c_int,
+        aux: core::ffi::c_int,
+    ) -> core::ffi::c_int;
+    #[link_name = "luaur_forgLoopNonTableFallback_DEPRECATED"]
+    pub fn forgLoopNonTableFallback_DEPRECATED(
+        L: *mut lua_State,
+        insnA: core::ffi::c_int,
+        aux: core::ffi::c_int,
+    ) -> bool;
+    #[link_name = "luaur_forgPrepXnextFallback"]
+    pub fn forgPrepXnextFallback(L: *mut lua_State, ra: *mut TValue, pc: core::ffi::c_int);
+    #[link_name = "luaur_callProlog"]
+    pub fn callProlog(
+        L: *mut lua_State,
+        ra: *mut TValue,
+        argtop: StkId,
+        nresults: core::ffi::c_int,
+    ) -> *mut core::ffi::c_void;
+    #[link_name = "luaur_callEpilogC"]
+    pub fn callEpilogC(L: *mut lua_State, nresults: core::ffi::c_int, n: core::ffi::c_int);
+    #[link_name = "luaur_newUserdata"]
+    pub fn newUserdata(
+        L: *mut lua_State,
+        s: usize,
+        tag: core::ffi::c_int,
+    ) -> *mut core::ffi::c_void;
+    #[link_name = "luaur_getImport"]
+    pub fn getImport(L: *mut lua_State, res: StkId, id: core::ffi::c_uint, pc: core::ffi::c_uint);
+
+    #[link_name = "luaur_executeGETGLOBAL"]
+    pub fn executeGETGLOBAL(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executeSETGLOBAL"]
+    pub fn executeSETGLOBAL(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executeGETTABLEKS"]
+    pub fn executeGETTABLEKS(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executeSETTABLEKS"]
+    pub fn executeSETTABLEKS(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executeNAMECALL"]
+    pub fn executeNAMECALL(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executeFORGPREP"]
+    pub fn executeFORGPREP(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executeGETVARARGSMultRet"]
+    pub fn executeGETVARARGSMultRet(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        rai: core::ffi::c_int,
+    );
+    #[link_name = "luaur_executeGETVARARGSConst"]
+    pub fn executeGETVARARGSConst(
+        L: *mut lua_State,
+        base: StkId,
+        rai: core::ffi::c_int,
+        b: core::ffi::c_int,
+    );
+    #[link_name = "luaur_executeDUPCLOSURE"]
+    pub fn executeDUPCLOSURE(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executePREPVARARGS"]
+    pub fn executePREPVARARGS(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+    #[link_name = "luaur_executeSETLIST"]
+    pub fn executeSETLIST(
+        L: *mut lua_State,
+        pc: *const u32,
+        base: StkId,
+        k: *mut TValue,
+    ) -> *const u32;
+
+}
+
+extern "C" {
     #[link_name = "luaur_luaH_getn"]
     pub fn luaH_getn(t: *mut core::ffi::c_void) -> core::ffi::c_int;
     #[link_name = "luaur_luaH_new"]
@@ -167,52 +294,6 @@ extern "C" {
     pub fn tan(x: f64) -> f64;
     pub fn tanh(x: f64) -> f64;
 
-    #[link_name = "luaur_forgLoopTableIter"]
-    pub fn forgLoopTableIter(
-        L: *mut lua_State,
-        h: *mut core::ffi::c_void,
-        index: core::ffi::c_int,
-        ra: *mut TValue,
-    ) -> bool;
-    #[link_name = "luaur_forgLoopNodeIter"]
-    pub fn forgLoopNodeIter(
-        L: *mut lua_State,
-        h: *mut core::ffi::c_void,
-        index: core::ffi::c_int,
-        ra: *mut TValue,
-    ) -> bool;
-    #[link_name = "luaur_forgLoopNonTableFallback"]
-    pub fn forgLoopNonTableFallback(
-        L: *mut lua_State,
-        insnA: core::ffi::c_int,
-        aux: core::ffi::c_int,
-    ) -> core::ffi::c_int;
-    #[link_name = "luaur_forgLoopNonTableFallback_DEPRECATED"]
-    pub fn forgLoopNonTableFallback_DEPRECATED(
-        L: *mut lua_State,
-        insnA: core::ffi::c_int,
-        aux: core::ffi::c_int,
-    ) -> bool;
-    #[link_name = "luaur_forgPrepXnextFallback"]
-    pub fn forgPrepXnextFallback(L: *mut lua_State, ra: *mut TValue, pc: core::ffi::c_int);
-    #[link_name = "luaur_callProlog"]
-    pub fn callProlog(
-        L: *mut lua_State,
-        ra: *mut TValue,
-        argtop: StkId,
-        nresults: core::ffi::c_int,
-    ) -> *mut core::ffi::c_void;
-    #[link_name = "luaur_callEpilogC"]
-    pub fn callEpilogC(L: *mut lua_State, nresults: core::ffi::c_int, n: core::ffi::c_int);
-    #[link_name = "luaur_newUserdata"]
-    pub fn newUserdata(
-        L: *mut lua_State,
-        s: usize,
-        tag: core::ffi::c_int,
-    ) -> *mut core::ffi::c_void;
-    #[link_name = "luaur_getImport"]
-    pub fn getImport(L: *mut lua_State, res: StkId, id: core::ffi::c_uint, pc: core::ffi::c_uint);
-
     #[link_name = "luaur_callFallback"]
     pub fn callFallback(
         L: *mut lua_State,
@@ -220,84 +301,6 @@ extern "C" {
         argtop: StkId,
         nresults: core::ffi::c_int,
     ) -> *mut core::ffi::c_void;
-
-    #[link_name = "luaur_executeGETGLOBAL"]
-    pub fn executeGETGLOBAL(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executeSETGLOBAL"]
-    pub fn executeSETGLOBAL(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executeGETTABLEKS"]
-    pub fn executeGETTABLEKS(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executeSETTABLEKS"]
-    pub fn executeSETTABLEKS(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executeNAMECALL"]
-    pub fn executeNAMECALL(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executeFORGPREP"]
-    pub fn executeFORGPREP(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executeGETVARARGSMultRet"]
-    pub fn executeGETVARARGSMultRet(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        rai: core::ffi::c_int,
-    );
-    #[link_name = "luaur_executeGETVARARGSConst"]
-    pub fn executeGETVARARGSConst(
-        L: *mut lua_State,
-        base: StkId,
-        rai: core::ffi::c_int,
-        b: core::ffi::c_int,
-    );
-    #[link_name = "luaur_executeDUPCLOSURE"]
-    pub fn executeDUPCLOSURE(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executePREPVARARGS"]
-    pub fn executePREPVARARGS(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
-    #[link_name = "luaur_executeSETLIST"]
-    pub fn executeSETLIST(
-        L: *mut lua_State,
-        pc: *const u32,
-        base: StkId,
-        k: *mut TValue,
-    ) -> *const u32;
 
     #[link_name = "luaur_luauF_table"]
     pub static luauF_table: [luau_fast_function; 256];

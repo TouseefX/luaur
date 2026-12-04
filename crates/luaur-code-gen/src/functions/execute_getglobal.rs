@@ -56,7 +56,7 @@ pub unsafe fn execute_getglobal(
 }
 
 #[export_name = "luaur_executeGETGLOBAL"]
-pub unsafe extern "C" fn executeGETGLOBAL(
+pub unsafe extern "C-unwind" fn executeGETGLOBAL(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

@@ -1,6 +1,6 @@
 use crate::records::table_mutation_tracker_deprecated::TableMutationTrackerDeprecated;
-use luaur_ast::records::ast_stat_function::AstStatFunction;
 use luaur_ast::records::ast_expr::AstExpr;
+use luaur_ast::records::ast_stat_function::AstStatFunction;
 
 impl TableMutationTrackerDeprecated<'_> {
     pub fn visit_ast_stat_function(&mut self, node: *mut AstStatFunction) -> bool {

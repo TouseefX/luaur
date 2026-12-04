@@ -335,6 +335,7 @@ version = "0.1.8"
 dependencies = [
  "luaur-ast",
  "luaur-bytecode",
+ "luaur-code-gen",
  "luaur-common",
  "luaur-compiler",
  "luaur-config",

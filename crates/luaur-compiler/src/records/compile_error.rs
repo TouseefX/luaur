@@ -20,6 +20,16 @@ pub struct CompileError {
 }
 
 impl CompileError {
+    /// The human-readable message, as a Rust `String`.
+    ///
+    /// `what()` hands out a `*const c_char` for the C++-shaped call sites; this
+    /// is the same text for Rust callers. `luau_compile` reports compile
+    /// failures with it (it used to emit a generic ":0: compilation failed",
+    /// which discarded which limit or construct actually failed).
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
     /// Build a `CompileError`, materializing the NUL-terminated `what()` view.
     pub(crate) fn new(location: Location, message: String) -> CompileError {
         let c_message = nul_terminated(&message);

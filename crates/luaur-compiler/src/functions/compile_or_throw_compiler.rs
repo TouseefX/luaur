@@ -87,6 +87,16 @@ pub fn compile_or_throw_bytecode_builder_parse_result_ast_name_table_compile_opt
         }
     }
 
+    // C++ `builtinsFold` stays null unless builtin folding is enabled at `-O2`;
+    // `foldConstants` handles the null by simply not folding builtin calls.
+    // This gating must be preserved: folding builtins at `-O1` changes what the
+    // front end emits, which no upstream `-O1` build does.
+    //
+    // The cost model is a different story — C++ always passes the `builtins`
+    // member map there (`modelCost(..., builtins, constants)`), which exists and
+    // is simply empty when analysis is off. Consumers of the cost model
+    // therefore read `self.builtins`, never `self.builtins_fold`; see
+    // `compiler_compile_function.rs`.
     if options.optimization_level >= 2 && !compiler.getfenv_used && !compiler.setfenv_used {
         compiler.builtins_fold = &compiler.builtins as *const _;
 

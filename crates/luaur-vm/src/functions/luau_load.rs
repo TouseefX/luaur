@@ -25,6 +25,7 @@ pub unsafe fn luau_load(
     let mut pause_gc = ScopedSetGcThreshold {
         global: core::ptr::null_mut(),
         original_threshold: 0,
+        original_gc_disabled: 0,
     };
     pause_gc.scoped_set_gc_threshold_global_state_usize((*L).global, usize::MAX);
 

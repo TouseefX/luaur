@@ -13,8 +13,14 @@ pub struct LuauBytecodeTag(pub u32);
 impl LuauBytecodeTag {
     /// Bytecode version; runtime supports [MIN, MAX], compiler emits TARGET by default but may emit a higher version when flags are enabled
     pub const LBC_VERSION_MIN: Self = Self(3);
-    pub const LBC_VERSION_MAX: Self = Self(11);
-    pub const LBC_VERSION_TARGET: Self = Self(6);
+    pub const LBC_VERSION_MAX: Self = Self(14);
+    /// 13 is the version a default build emits; 14 is selected when
+    /// `LuauCompileFastpcall` is on (which the upstream CLI's
+    /// `setLuauFlagsDefault()` does for every non-analysis `Luau*` flag).
+    pub const LBC_VERSION_TARGET: Self = Self(13);
+    /// Class bytecode sits outside the monotonic [MIN, MAX] range: it is an
+    /// out-of-band experimental version guarded by `DebugLuauUserDefinedClasses`.
+    pub const LBC_VERSION_CLASSES: Self = Self(100);
 
     /// Type encoding version
     pub const LBC_TYPE_VERSION_MIN: Self = Self(1);
@@ -33,14 +39,17 @@ impl LuauBytecodeTag {
     pub const LBC_CONSTANT_TABLE_WITH_CONSTANTS: Self = Self(8);
     pub const LBC_CONSTANT_INTEGER: Self = Self(9);
     pub const LBC_CONSTANT_CLASS_SHAPE: Self = Self(10);
+    /// 4-double vector constant; the float form (7) stores 4 floats.
+    pub const LBC_CONSTANT_VECTORD: Self = Self(11);
 
     /** WARNING: This must always be last. */
-    pub const LBC_CONSTANT__COUNT: Self = Self(11);
+    pub const LBC_CONSTANT__COUNT: Self = Self(12);
 }
 
 pub const LBC_VERSION_MIN: LuauBytecodeTag = LuauBytecodeTag::LBC_VERSION_MIN;
 pub const LBC_VERSION_MAX: LuauBytecodeTag = LuauBytecodeTag::LBC_VERSION_MAX;
 pub const LBC_VERSION_TARGET: LuauBytecodeTag = LuauBytecodeTag::LBC_VERSION_TARGET;
+pub const LBC_VERSION_CLASSES: LuauBytecodeTag = LuauBytecodeTag::LBC_VERSION_CLASSES;
 
 pub const LBC_TYPE_VERSION_MIN: LuauBytecodeTag = LuauBytecodeTag::LBC_TYPE_VERSION_MIN;
 pub const LBC_TYPE_VERSION_MAX: LuauBytecodeTag = LuauBytecodeTag::LBC_TYPE_VERSION_MAX;

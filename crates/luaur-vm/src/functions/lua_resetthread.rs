@@ -30,6 +30,7 @@ pub unsafe fn lua_resetthread(L: *mut lua_State) {
     // clear call frames
     let ci = (*L).base_ci;
     (*ci).func = (*L).stack;
+    (*ci).p = core::ptr::null_mut(); // C++ `lua_resetthread` resets the base frame
     (*ci).base = (*ci).func.add(1);
     (*ci).top = (*ci).base.add(LUA_MINSTACK as usize);
     setnilvalue!((*ci).func);

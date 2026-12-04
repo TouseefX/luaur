@@ -45,7 +45,7 @@ pub unsafe fn execute_getvarargs_mult_ret(
 }
 
 #[export_name = "luaur_executeGETVARARGSMultRet"]
-pub unsafe extern "C" fn executeGETVARARGSMultRet(
+pub unsafe extern "C-unwind" fn executeGETVARARGSMultRet(
     L: *mut lua_State,
     pc: *const Instruction,
     base: StkId,

@@ -1,10 +1,10 @@
+use crate::enums::table_constant_kind::TableConstantKind;
 use crate::records::constant::Constant;
 use crate::records::constant_visitor::ConstantVisitor;
 use crate::records::variable::Variable;
 use crate::type_aliases::expr_constant_change_log::ExprConstantChangeLog;
 use crate::type_aliases::library_member_constant_callback::LibraryMemberConstantCallback;
 use crate::type_aliases::local_constant_change_log::LocalConstantChangeLog;
-use crate::enums::table_constant_kind::TableConstantKind;
 use luaur_ast::records::ast_expr::AstExpr;
 use luaur_ast::records::ast_expr_call::AstExprCall;
 use luaur_ast::records::ast_local::AstLocal;

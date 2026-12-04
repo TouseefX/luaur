@@ -44,7 +44,7 @@ pub unsafe fn forg_loop_non_table_fallback(
 }
 
 #[export_name = "luaur_forgLoopNonTableFallback"]
-pub unsafe extern "C" fn forgLoopNonTableFallback(
+pub unsafe extern "C-unwind" fn forgLoopNonTableFallback(
     L: *mut luaur_vm::records::lua_state::LuaState,
     insn_a: i32,
     aux: i32,

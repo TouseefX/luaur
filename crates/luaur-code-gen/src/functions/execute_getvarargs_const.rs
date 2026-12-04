@@ -36,7 +36,7 @@ pub unsafe fn execute_getvarargs_const(L: *mut lua_State, base: StkId, rai: c_in
 }
 
 #[export_name = "luaur_executeGETVARARGSConst"]
-pub unsafe extern "C" fn executeGETVARARGSConst(
+pub unsafe extern "C-unwind" fn executeGETVARARGSConst(
     L: *mut lua_State,
     base: StkId,
     rai: c_int,

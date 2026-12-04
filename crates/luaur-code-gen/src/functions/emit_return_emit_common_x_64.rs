@@ -89,14 +89,14 @@ pub fn emit_return(build: &mut AssemblyBuilderX64, helpers: &mut ModuleHelpers) 
         ),
     );
 
-    let mut skip_result_copy = Label { id: 0, location: 0 };
+    let mut skip_result_copy = Label::default();
 
     // Fill the rest of the expected results (nresults - written) with 'nil'
     let counter = written;
     build.sub(OperandX64::reg(counter), OperandX64::reg(nresults)); // counter = -(nresults - written)
     build.jcc(ConditionX64::GreaterEqual, &mut skip_result_copy);
 
-    let mut repeat_nil_loop = Label { id: 0, location: 0 };
+    let mut repeat_nil_loop = Label::default();
     build.set_label(&mut repeat_nil_loop);
     build.mov(
         mem(
@@ -121,9 +121,9 @@ pub fn emit_return(build: &mut AssemblyBuilderX64, helpers: &mut ModuleHelpers) 
         ),
         OperandX64::reg(cip),
     );
-    // sync base = L->base while we have a chance (rBase = rbp in this crate)
+    // sync base = L->base while we have a chance
     build.mov(
-        OperandX64::reg(RegisterX64::rbp),
+        OperandX64::reg(r_base()),
         mem(
             SizeX64::qword,
             cip,
@@ -137,10 +137,10 @@ pub fn emit_return(build: &mut AssemblyBuilderX64, helpers: &mut ModuleHelpers) 
             r_state(),
             core::mem::offset_of!(luaur_vm::records::lua_state::lua_State, base) as i32,
         ),
-        OperandX64::reg(RegisterX64::rbp),
+        OperandX64::reg(r_base()),
     );
 
-    let mut skip_fixed_ret_top = Label { id: 0, location: 0 };
+    let mut skip_fixed_ret_top = Label::default();
     build.test(OperandX64::reg(nresults), OperandX64::reg(nresults));
     build.jcc(ConditionX64::Less, &mut skip_fixed_ret_top);
     build.mov(
@@ -208,12 +208,15 @@ pub fn emit_return(build: &mut AssemblyBuilderX64, helpers: &mut ModuleHelpers) 
     );
     build.mov(s_closure(), OperandX64::reg(RegisterX64::rax));
 
+    // C++ EmitCommonX64.cpp: `build.mov(proto, qword[cip + offsetof(CallInfo, p)])`.
+    // The cached `cip->p` (not a re-derivation from the closure) is what the frame
+    // was resumed with, and it stays valid even for frames whose `func` is `nil`.
     build.mov(
         OperandX64::reg(proto),
         mem(
             SizeX64::qword,
-            RegisterX64::rax,
-            (core::mem::offset_of!(Closure, inner) + core::mem::offset_of!(LClosure, p)) as i32,
+            cip,
+            core::mem::offset_of!(CallInfo, p) as i32,
         ),
     );
 
@@ -311,4 +314,11 @@ pub fn emit_return(build: &mut AssemblyBuilderX64, helpers: &mut ModuleHelpers) 
         );
     }
     build.jmp_operand_x_64(OperandX64::reg(RegisterX64::rdx));
+}
+
+// C++ EmitCommonX64.h: `inline constexpr RegisterX64 rBase = r14;`
+const fn r_base() -> RegisterX64 {
+    RegisterX64 {
+        bits: (14u8 << RegisterX64::INDEX_SHIFT) | SizeX64::qword as u8,
+    }
 }

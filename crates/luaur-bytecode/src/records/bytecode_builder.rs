@@ -36,7 +36,11 @@ pub struct BytecodeBuilder {
     pub(crate) table_shapes: Vec<TableShape>,
     pub(crate) class_shapes: Vec<ClassShape>,
 
-    pub(crate) fb_slots: Vec<u32>,
+    pub(crate) fb_slots: Vec<crate::records::feedback_slot::FeedbackSlot>,
+
+    /// Cost model for the function currently being built; written into the
+    /// proto when it carries `LPF_INLINABLE`.
+    pub(crate) current_cost: u64,
 
     pub(crate) has_long_jumps: bool,
 
@@ -120,6 +124,7 @@ impl Default for BytecodeBuilder {
             table_shapes: Vec::new(),
             class_shapes: Vec::new(),
             fb_slots: Vec::new(),
+            current_cost: 0,
             has_long_jumps: false,
             constant_map: DenseHashMap::new(ConstantKey {
                 r#type: Type::Type_Nil,

@@ -21,19 +21,66 @@ pub unsafe extern "C" fn conformance_debugger_yield(l: *mut lua_State) -> bool {
     assert_eq!(breakhits % 2, 1);
     lua_checkstack(l, LUA_MINSTACK);
 
+    // These carry the expected value in the panic message: a bare `assert_eq!`
+    // reports only the macro's own line, which says nothing about which
+    // breakpoint diverged. The numbers below are the reference expectations.
     macro_rules! assert_stack_integer {
         ($value:expr) => {{
-            assert_eq!(lua_tointeger!(l, -1), $value);
+            let actual = lua_tointeger!(l, -1);
+            assert_eq!(
+                actual, $value,
+                "stack top at breakhit {}: expected {}, got {}",
+                breakhits, $value, actual
+            );
+            lua_pop(l, 1);
+        }};
+        ($value:expr, $what:expr) => {{
+            let actual = lua_tointeger!(l, -1);
+            assert_eq!(
+                actual, $value,
+                "{} at breakhit {}: expected {}, got {}",
+                $what, breakhits, $value, actual
+            );
             lua_pop(l, 1);
         }};
     }
 
+    // The C++ test helper `findLocal` (tests/Conformance.test.cpp:2271) walks
+    // the locals of a level until the name matches: the slot a named local
+    // occupies is not fixed, because register reuse decides it. Callers here
+    // must search by name rather than assume slot 1.
+    macro_rules! find_local {
+        ($level:expr, $name:expr) => {{
+            let mut found = None;
+            let mut slot = 1;
+            loop {
+                let local = lua_getlocal(l, $level, slot);
+                if local.is_null() {
+                    break;
+                }
+                let bytes = CStr::from_ptr(local).to_bytes();
+                if bytes == $name {
+                    found = Some(slot);
+                    break;
+                }
+                lua_pop(l, 1);
+                slot += 1;
+            }
+            found
+        }};
+    }
+
     macro_rules! assert_local {
-        ($level:expr, $slot:expr, $name:expr, $value:expr) => {{
-            let local = lua_getlocal(l, $level, $slot);
-            assert!(!local.is_null());
-            assert_eq!(CStr::from_ptr(local).to_bytes(), $name);
-            assert_stack_integer!($value);
+        ($level:expr, $name:expr, $value:expr) => {{
+            let slot = find_local!($level, $name);
+            assert!(
+                slot.is_some(),
+                "no local named {:?} at breakhit {} (level={})",
+                $name,
+                breakhits,
+                $level
+            );
+            assert_stack_integer!($value, core::concat!("local ", core::stringify!($name)));
         }};
     }
 
@@ -44,7 +91,7 @@ pub unsafe extern "C" fn conformance_debugger_yield(l: *mut lua_State) -> bool {
         assert_ne!(0, lua_getargument(l, 0, 2));
         assert_stack_integer!(42);
 
-        assert_local!(0, 1, b"b", 50);
+        assert_local!(0, b"b", 50);
 
         let mut ar: LuaDebug = core::mem::zeroed();
         lua_getinfo(l, 0, c"f".as_ptr(), &mut ar);
@@ -55,17 +102,17 @@ pub unsafe extern "C" fn conformance_debugger_yield(l: *mut lua_State) -> bool {
         assert_eq!(lua_tointeger!(l, -1), 5);
         lua_pop(l, 2);
     } else if breakhits == 3 {
-        assert_local!(0, 1, b"a", 6);
+        assert_local!(0, b"a", 6);
     } else if breakhits == 5 {
-        assert_local!(1, 1, b"a", 7);
+        assert_local!(1, b"a", 7);
     } else if breakhits == 7 {
-        assert_local!(1, 1, b"a", 8);
+        assert_local!(1, b"a", 8);
     } else if breakhits == 9 {
-        assert_local!(1, 1, b"a", 9);
+        assert_local!(1, b"a", 9);
     } else if breakhits == 13 {
-        let local = lua_getlocal(l, 0, 1);
-        assert!(!local.is_null());
-        assert_eq!(CStr::from_ptr(local).to_bytes(), b"a");
+        // `findLocal(L, 0, "a")` upstream: search by name, the slot is not fixed.
+        let slot = find_local!(0, b"a");
+        assert!(slot.is_some(), "no local named 'a' at breakhit 13");
         assert!(lua_isnil!(l, -1));
         lua_pop(l, 1);
     } else if breakhits == 15 {

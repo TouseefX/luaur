@@ -38,6 +38,7 @@ impl BytecodeBuilder {
             table_shapes: Vec::new(),
             class_shapes: Vec::new(),
             fb_slots: Vec::new(),
+            current_cost: 0,
             has_long_jumps: false,
             constant_map,
             table_shape_map,

@@ -36,6 +36,7 @@ pub mod constant_key_hash;
 pub mod debug_local_bytecode_builder;
 pub mod debug_local_bytecode_graph;
 pub mod debug_upval;
+pub mod feedback_slot;
 pub mod function;
 pub mod jump;
 pub mod jump_info;

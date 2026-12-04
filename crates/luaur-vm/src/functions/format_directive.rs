@@ -135,6 +135,58 @@ fn apply_int_precision(digits: &mut String, precision: Option<usize>, is_zero: b
     }
 }
 
+/// Formats `%d`/`%i` of `v` into `out` and returns the byte length.
+///
+/// The `Vec`-returning form below is the general one, but `string.format` hands
+/// the result straight to a copy into its own buffer, so on that path the
+/// allocation (plus the one inside `format!`) is pure waste. This writes into a
+/// caller buffer instead. `out` must hold at least 32 bytes: a 64-bit integer is
+/// at most 20 digits, plus a sign and up to ten digits of width padding the
+/// caller applies itself.
+pub(crate) fn write_int_digits(v: i64, out: &mut [u8]) -> usize {
+    let mut buf = [0u8; 20];
+    let mut n = 0usize;
+    let mut u = v.unsigned_abs();
+    if u == 0 {
+        buf[0] = b'0';
+        n = 1;
+    } else {
+        while u > 0 {
+            buf[n] = b'0' + (u % 10) as u8;
+            u /= 10;
+            n += 1;
+        }
+    }
+    let mut i = 0usize;
+    if v < 0 {
+        out[0] = b'-';
+        i = 1;
+    }
+    for k in (0..n).rev() {
+        out[i] = buf[k];
+        i += 1;
+    }
+    i
+}
+
+/// `%d`/`%i` for the common case: no precision, no width, no sign flags. Returns
+/// `None` when any of those apply, so the caller can fall back to the general
+/// path.
+#[inline]
+pub(crate) fn fast_int(spec: &FormatSpec, v: i64, out: &mut [u8; 32]) -> Option<usize> {
+    if spec.width != 0
+        || spec.precision.is_some()
+        || spec.left
+        || spec.zero
+        || spec.plus
+        || spec.space
+        || spec.alt
+    {
+        return None;
+    }
+    Some(write_int_digits(v, out))
+}
+
 /// `%d` / `%i` of an `i64` (C `%lld` semantics).
 pub(crate) fn format_int(spec: &FormatSpec, v: i64) -> Vec<u8> {
     let mut digits = format!("{}", v.unsigned_abs());

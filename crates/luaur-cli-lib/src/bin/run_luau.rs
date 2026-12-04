@@ -6,6 +6,9 @@
 //! Unlike the differential-oracle `luau_run` (which loads a precompiled `.bc`
 //! and dumps `results: N`), this prints the program's own output and reports
 //! compile/runtime errors with a stack traceback, like the real `luau` CLI.
+//!
+//! Set `LUAU_CODEGEN=1` in the environment to enable the native code generator
+//! (the JIT) before loading. The compiler CLI exposes this as `--codegen`.
 
 use std::io::Read;
 use std::process::exit;
@@ -14,6 +17,7 @@ use luaur_compiler::functions::luau_compile::luau_compile;
 use luaur_vm::functions::lua_debugtrace::lua_debugtrace;
 use luaur_vm::functions::lua_l_newstate::lua_l_newstate;
 use luaur_vm::functions::lua_l_openlibs::lua_l_openlibs;
+use luaur_vm::functions::lua_l_sandbox::lua_l_sandbox;
 use luaur_vm::functions::lua_newthread::lua_newthread;
 use luaur_vm::functions::lua_resume::lua_resume;
 use luaur_vm::functions::lua_tolstring::lua_tolstring;
@@ -53,6 +57,10 @@ fn main() {
 
     luaur_common::set_all_flags(true);
 
+    // Opt-in native code generation, for benchmarking the JIT against the
+    // interpreter. Off by default so the default path stays the interpreter.
+    let use_codegen = std::env::var_os("LUAU_CODEGEN").is_some_and(|v| v != "0");
+
     // '@' prefix → luaO_chunkid shows the chunk as a plain filename in errors.
     let chunkname = std::ffi::CString::new(format!("@{path}")).expect("path has NUL");
 
@@ -73,7 +81,19 @@ fn main() {
         // 2) VM + a thread to run on (mirrors CLI/src/Repl.cpp)
         let l = lua_l_newstate();
         assert!(!l.is_null(), "lua_l_newstate returned null");
+
+        if use_codegen {
+            luaur_code_gen::functions::luau_codegen_create::luau_codegen_create(l);
+        }
+
         lua_l_openlibs(l);
+        // CLI/src/Repl.cpp:233 calls luaL_sandbox once the stdlibs are registered.
+        // Besides freezing the globals, this is what marks the global environment
+        // "safe", which the interpreter requires before it may take either fast
+        // path: GETIMPORT's cached-import path and FASTCALL's builtin table both
+        // check `env->safeenv`. Without it every such access falls back to a full
+        // table lookup / real call.
+        lua_l_sandbox(l);
         let t = lua_newthread(l);
         assert!(!t.is_null(), "lua_newthread returned null");
 
@@ -89,6 +109,10 @@ fn main() {
         if rc != 0 {
             eprintln!("{}", stack_string(t));
             exit(1);
+        }
+
+        if use_codegen {
+            luaur_code_gen::functions::luau_codegen_compile::luau_codegen_compile(t, -1);
         }
 
         // 4) run; the program's own print() output goes straight to stdout.

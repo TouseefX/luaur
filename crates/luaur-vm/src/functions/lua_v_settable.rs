@@ -102,7 +102,7 @@ pub unsafe fn lua_v_settable(
 }
 
 #[export_name = "luaur_luaV_settable"]
-pub unsafe extern "C" fn lua_v_settable_export(
+pub unsafe extern "C-unwind" fn lua_v_settable_export(
     L: *mut lua_State,
     t: *const TValue,
     key: *mut TValue,

@@ -38,7 +38,16 @@ fn conformance_gc() {
     use crate::functions::blockable_realloc::blockable_realloc;
     use crate::functions::conformance_gc_setup::conformance_gc_setup;
     use crate::functions::run_conformance::runConformance;
+    use crate::type_aliases::scoped_fast_flag::ScopedFastFlag;
+    use luaur_common::FFlag;
     use luaur_vm::functions::lua_newstate::lua_newstate;
+
+    // Upstream `TEST_CASE("GC")` opts in to the real load-time pause: with this
+    // flag the collector is hard-disabled (not merely re-thresholded) while
+    // `luau_load` deserializes, so a `collectgarbage("collect")` from a global
+    // import's `__index` metamethod cannot run mid-load.
+    let _luau_load_explicit_gc_disable =
+        ScopedFastFlag::new(&FFlag::LuauLoadExplicitGcDisable, true);
 
     let initial_lua_state = unsafe { lua_newstate(Some(blockable_realloc), core::ptr::null_mut()) };
 

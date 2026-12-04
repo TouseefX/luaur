@@ -17,12 +17,12 @@ pub fn luau_constant_value(ki: i32) -> OperandX64 {
     let tvalue_size = core::mem::size_of::<TValue>() as i32;
     let value_offset = 0;
 
-    // NOTE: rConstants is represented as a memory base register operand, not as a RegisterX64::rconstants associated constant.
+    // NOTE: rConstants is `r12` (set up in the prologue from `proto->k`); `rbp` is the frame pointer.
     OperandX64::operand_x_64_size_x_64_register_x_64_u8_register_x_64_i32(
         SizeX64::qword,
         RegisterX64::noreg,
-        0,
-        RegisterX64::rbp,
+        1,
+        RegisterX64::r12,
         ki * tvalue_size + value_offset,
     )
 }

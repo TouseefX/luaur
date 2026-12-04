@@ -1,3 +1,14 @@
+//! Pins the `LuauBytecodeTag` constant tags to Luau 0.746.
+//!
+//! Source: `Common/include/Luau/Bytecode.h` — the `LuauBytecodeTag` enum, whose
+//! members are all implicit (`LBC_CONSTANT_NIL = 0`, then `++`). Getting one of
+//! these wrong does not fail loudly: the compiler writes a tag and the loader
+//! reads a different constant type, so the breakage shows up far away.
+//!
+//! 0.746 adds `LBC_CONSTANT_VECTORD` (11), which moved `LBC_CONSTANT__COUNT`
+//! from 11 to 12. This test previously asserted 11 and so pinned the *pre-0.746*
+//! layout.
+
 #[cfg(test)]
 #[test]
 fn compiler_lbc_constant_regression_test() {
@@ -14,6 +25,9 @@ fn compiler_lbc_constant_regression_test() {
     assert_eq!(LuauBytecodeTag::LBC_CONSTANT_TABLE_WITH_CONSTANTS.0, 8);
     assert_eq!(LuauBytecodeTag::LBC_CONSTANT_INTEGER.0, 9);
     assert_eq!(LuauBytecodeTag::LBC_CONSTANT_CLASS_SHAPE.0, 10);
+    assert_eq!(LuauBytecodeTag::LBC_CONSTANT_VECTORD.0, 11);
 
-    assert_eq!(LuauBytecodeTag::LBC_CONSTANT__COUNT.0, 11);
+    // `LBC_CONSTANT__COUNT` must always be the last member: it is the bound the
+    // loader uses when validating a tag it just read.
+    assert_eq!(LuauBytecodeTag::LBC_CONSTANT__COUNT.0, 12);
 }

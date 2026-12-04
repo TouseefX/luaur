@@ -7,6 +7,12 @@ pub struct global_State {
     pub ud: *mut core::ffi::c_void,
     pub currentwhite: u8,
     pub gcstate: u8,
+    /// Non-zero while an operation has explicitly disabled the collector.
+    /// Mirrors upstream `global_State::gcdisabled`: `luau_load` sets it to pause
+    /// GC during deserialization, and `lua_gc`/`luaC_step` early-return while it
+    /// is set. Unlike raising `GCthreshold`, this also blocks an explicit
+    /// `collectgarbage("collect")`.
+    pub gcdisabled: u8,
     pub gray: *mut crate::records::gc_object::GcObject,
     pub grayagain: *mut crate::records::gc_object::GcObject,
     pub weak: *mut crate::records::gc_object::GcObject,

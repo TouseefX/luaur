@@ -2,8 +2,8 @@ use crate::enums::type_constant_folding::Type;
 use crate::records::constant::Constant;
 use crate::records::constant_visitor::ConstantVisitor;
 use luaur_ast::records::ast_local::AstLocal;
-use luaur_common::FFlag;
 use luaur_common::macros::luau_assert::LUAU_ASSERT;
+use luaur_common::FFlag;
 
 impl<'a> ConstantVisitor<'a> {
     pub fn record_value(&mut self, local: *mut AstLocal, value: &Constant) {
@@ -14,7 +14,9 @@ impl<'a> ConstantVisitor<'a> {
             let v = v.unwrap();
 
             if !v.written {
-                if FFlag::LuauCompileFoldOptimize.get() && FFlag::LuauCompilePropagateTableProps2.get() {
+                if FFlag::LuauCompileFoldOptimize.get()
+                    && FFlag::LuauCompilePropagateTableProps2.get()
+                {
                     if value.r#type == Type::Type_Table {
                         v.constant = false;
                         *self.table_locals.get_or_insert(local) = value.clone();

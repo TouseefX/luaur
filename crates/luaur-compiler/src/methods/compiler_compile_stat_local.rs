@@ -47,6 +47,20 @@ impl Compiler {
                         return;
                     }
                 }
+
+                // Declaration of a local can take over a register freed by
+                // `popStatLocals`, writing the initializer straight into it.
+                if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                    let local = *stat_ref.vars.data;
+                    let mut target = u8::MAX;
+
+                    if self.try_reuse_local_reg(local, &mut target) {
+                        let allocpc = (*self.bytecode).get_debug_pc();
+                        self.compile_expr_temp(*stat_ref.values.data, target);
+                        self.push_local(local, target, allocpc);
+                        return;
+                    }
+                }
             }
 
             let vars = self.alloc_reg(stat as *mut AstNode, stat_ref.vars.size as u32);

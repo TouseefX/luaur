@@ -9,14 +9,28 @@ fn compiler_out_of_locals() {
 
     let mut source = String::new();
 
+    // Mirrors `OutOfLocals` in tests/Compiler.test.cpp:4999: each local is *read*
+    // by the statements below, so all 200 stay live and the 201st must be
+    // rejected. Declaring them without an initializer and never reading them
+    // would leave every one immediately dead, which register reuse is allowed to
+    // reclaim -- the reference compiler then accepts this program too.
     for i in 0..200 {
         let mut temp = String::from("local foo");
+        temp.push_str(&i.to_string());
+        temp.push_str(" = ... * ");
         temp.push_str(&i.to_string());
         temp.push('\n');
         source.push_str(&temp);
     }
 
-    source.push_str("local bar\n");
+    source.push_str("local bar = ...\n");
+
+    for i in 0..200 {
+        let mut temp = String::from("foo");
+        temp.push_str(&i.to_string());
+        temp.push_str(" += 1\n");
+        source.push_str(&temp);
+    }
 
     let mut options = CompileOptions::default();
     options.debug_level = 2;

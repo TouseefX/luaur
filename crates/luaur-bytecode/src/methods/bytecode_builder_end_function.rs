@@ -36,7 +36,7 @@ pub fn has_native_comment_directive(hotcomments: &[HotComment]) -> bool {
 }
 
 impl BytecodeBuilder {
-    pub fn end_function(&mut self, maxstacksize: u8, numupvalues: u8, flags: u8) {
+    pub fn end_function(&mut self, maxstacksize: u8, numupvalues: u8, flags: u8, cost: u64) {
         LUAU_ASSERT!(self.current_function != u32::MAX);
 
         let current_function = self.current_function;
@@ -67,6 +67,8 @@ impl BytecodeBuilder {
             }
         }
 
+        self.current_cost = cost;
+
         let mut data = String::new();
         self.write_function(&mut data, current_function, flags);
         self.functions[current_function as usize].data = data;
@@ -80,6 +82,7 @@ impl BytecodeBuilder {
         self.protos.clear();
         self.jumps.clear();
         self.fb_slots.clear();
+        self.current_cost = 0;
         self.table_shapes.clear();
 
         self.debug_locals.clear();

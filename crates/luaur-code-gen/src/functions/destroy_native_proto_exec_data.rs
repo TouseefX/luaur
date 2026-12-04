@@ -9,7 +9,7 @@ use crate::records::native_proto_exec_data_header::NativeProtoExecDataHeader;
 /// `NativeProtoExecData` block previously allocated by `createNativeProtoExecData`.
 /// The pointer must not be used after this call.
 #[export_name = "luaur_destroy_native_proto_exec_data"]
-pub unsafe extern "C" fn destroy_native_proto_exec_data(instruction_offsets: *const u32) {
+pub unsafe extern "C-unwind" fn destroy_native_proto_exec_data(instruction_offsets: *const u32) {
     if instruction_offsets.is_null() {
         return;
     }

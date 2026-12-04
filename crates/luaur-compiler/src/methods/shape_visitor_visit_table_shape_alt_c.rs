@@ -1,5 +1,5 @@
-use luaur_ast::records::ast_stat_function::AstStatFunction;
 use crate::records::shape_visitor::ShapeVisitor;
+use luaur_ast::records::ast_stat_function::AstStatFunction;
 
 impl<'a> ShapeVisitor<'a> {
     pub fn visit_ast_stat_function(&mut self, node: *mut AstStatFunction) -> bool {

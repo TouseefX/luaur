@@ -74,16 +74,19 @@ impl TableMutationTrackerDeprecated<'_> {
         } else if let Some(expr) = unsafe { ast_node_as::<AstExprUnary>(node_ptr).as_ref() } {
             self.observe_mutations(expr.expr, false);
         } else if let Some(expr) = unsafe { ast_node_as::<AstExprBinary>(node_ptr).as_ref() } {
-            let short_circuiting = expr.op == AstExprBinary_Op::And || expr.op == AstExprBinary_Op::Or;
+            let short_circuiting =
+                expr.op == AstExprBinary_Op::And || expr.op == AstExprBinary_Op::Or;
             self.observe_mutations(expr.left, short_circuiting);
             self.observe_mutations(expr.right, short_circuiting);
-        } else if let Some(expr) = unsafe { ast_node_as::<AstExprTypeAssertion>(node_ptr).as_ref() } {
+        } else if let Some(expr) = unsafe { ast_node_as::<AstExprTypeAssertion>(node_ptr).as_ref() }
+        {
             self.observe_mutations(expr.expr, could_mutate_table);
         } else if let Some(expr) = unsafe { ast_node_as::<AstExprIfElse>(node_ptr).as_ref() } {
             self.observe_mutations(expr.condition, false);
             self.observe_mutations(expr.true_expr, could_mutate_table);
             self.observe_mutations(expr.false_expr, could_mutate_table);
-        } else if let Some(expr) = unsafe { ast_node_as::<AstExprInterpString>(node_ptr).as_ref() } {
+        } else if let Some(expr) = unsafe { ast_node_as::<AstExprInterpString>(node_ptr).as_ref() }
+        {
             for expression in expr.expressions.as_slice() {
                 self.observe_mutations(*expression, false);
             }

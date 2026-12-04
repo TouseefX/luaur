@@ -31,10 +31,7 @@ impl TableMutationTrackerDeprecated<'_> {
             // Any remaining values don't inherently mutate tables, but we still observe for things like function calls that could mutate tables
             if values_size > vars_size {
                 for i in vars_size..values_size {
-                    self.observe_mutations(
-                        values_slice[i],
-                        /* could_mutate_table */ false,
-                    );
+                    self.observe_mutations(values_slice[i], /* could_mutate_table */ false);
                 }
             }
 

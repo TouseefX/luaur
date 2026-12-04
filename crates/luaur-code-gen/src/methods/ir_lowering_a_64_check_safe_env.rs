@@ -30,7 +30,7 @@ fn mem(base: RegisterA64, data: i32) -> AddressA64 {
 impl IrLoweringA64 {
     pub fn ir_lowering_a_64_check_safe_env(&mut self, target: IrOp, index: u32, next: &IrBlock) {
         let _ = next;
-        let mut fresh = Label { id: 0, location: 0 };
+        let mut fresh = Label::default();
         let temp: RegisterA64 = self.regs.alloc_temp(KindA64::x);
         let tempw: RegisterA64 = cast_reg(KindA64::w, temp);
         unsafe {

@@ -10,7 +10,7 @@
 
 use crate::functions::addquoted::addquoted;
 use crate::functions::format_directive::{
-    format_bytes, format_char, format_float, format_int, format_uint, parse_format_spec,
+    fast_int, format_bytes, format_char, format_float, format_int, format_uint, parse_format_spec,
 };
 use crate::functions::lua_gettop::lua_gettop;
 use crate::functions::lua_l_addchar::lua_l_addchar;
@@ -90,8 +90,20 @@ pub unsafe fn str_format(L: *mut lua_State) -> c_int {
                         } else {
                             lua_l_checknumber(L, arg) as i64
                         };
-                        let out = format_int(&spec, value);
-                        lua_l_addlstring(&mut b, out.as_ptr() as *const c_char, out.len());
+                        // `%d` with no flags is overwhelmingly the common case and the
+                        // general form allocates twice (once inside `format!`, once for
+                        // the returned Vec) only to be copied into b and dropped. Write
+                        // straight into a stack buffer instead.
+                        let mut buf = [0u8; 32];
+                        match fast_int(&spec, value, &mut buf) {
+                            Some(len) => {
+                                lua_l_addlstring(&mut b, buf.as_ptr() as *const c_char, len)
+                            }
+                            None => {
+                                let out = format_int(&spec, value);
+                                lua_l_addlstring(&mut b, out.as_ptr() as *const c_char, out.len());
+                            }
+                        }
                     }
                     b'o' | b'u' | b'x' | b'X' => {
                         let v: u64 = if lua_isinteger_64!(L, arg) {
@@ -119,7 +131,12 @@ pub unsafe fn str_format(L: *mut lua_State) -> c_int {
                         let mut l: usize = 0;
                         let s = lua_l_checklstring(L, arg, &mut l);
                         // no precision and string too long to format, or no format necessary
-                        if format_item_size == 1 || (spec.precision.is_none() && l >= 100) {
+                        if format_item_size == 1
+                            || (spec.precision.is_none() && spec.width == 0 && !spec.left)
+                            || (spec.precision.is_none() && l >= 100)
+                        {
+                            // no precision and no width: nothing to do but copy, so skip
+                            // building a fresh Vec for it
                             lua_l_addlstring(&mut b, s, l);
                         } else {
                             let out =

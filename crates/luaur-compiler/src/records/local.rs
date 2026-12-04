@@ -5,6 +5,9 @@ pub struct Local {
     pub(crate) captured: bool,
     pub(crate) debugpc: u32,
     pub(crate) allocpc: u32,
+    // The local went out of scope early (`popStatLocals`) and its register is
+    // sitting in `free_local_regs` waiting to be handed to the next local.
+    pub(crate) reused: bool,
 }
 
 impl Default for Local {
@@ -15,6 +18,7 @@ impl Default for Local {
             captured: false,
             debugpc: 0,
             allocpc: 0,
+            reused: false,
         }
     }
 }

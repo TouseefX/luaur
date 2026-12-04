@@ -5,6 +5,7 @@ use luaur_ast::records::ast_expr_global::AstExprGlobal;
 use luaur_ast::records::ast_expr_local::AstExprLocal;
 use luaur_ast::records::ast_node::AstNode;
 use luaur_ast::rtti::ast_node_as;
+use luaur_common::macros::luau_assert::LUAU_ASSERT;
 
 impl ValueVisitor {
     pub fn assign(&mut self, var: *mut AstExpr) {
@@ -20,7 +21,30 @@ impl ValueVisitor {
             // C++ `variables[lv->local].written = true`: operator[] creates the entry
             // if it doesn't exist, so use get_or_insert (find_mut would miss new keys,
             // e.g. a numeric for-loop variable assigned inside its body).
-            self.variables.get_or_insert(local_ptr).written = true;
+            let variable = self.variables.get_or_insert(local_ptr);
+            variable.written = true;
+
+            if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                // A write is a use. Without this `popStatLocals` judges a local
+                // dead at its first assignment and hands its register to the next
+                // declaration while the code still reads it later - the reader then
+                // has no allocated register, and `compileLValue` trips
+                // `LUAU_ASSERT(expr->upvalue)`. Upstream records the write here
+                // (`ValueTracking.cpp`, `assign`) exactly as it records a read.
+                unsafe {
+                    LUAU_ASSERT!(
+                        variable.last_used.is_null()
+                            || (*(*local).base.base.location.end
+                                >= (*(*variable.last_used).base.base.location.end))
+                    );
+                }
+                variable.last_used = local as *mut _;
+
+                if unsafe { (*local).upvalue || (*local_ptr).is_exported } {
+                    variable.non_lexical_use = true;
+                }
+            }
+
             return;
         }
 

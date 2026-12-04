@@ -135,7 +135,11 @@ jobs:
   # a like-for-like result.
   cpp-luau:
     name: Build C++ Luau 0.746
-    runs-on: ubuntu-latest
+    # Pinned to 22.04 (glibc 2.35) rather than ubuntu-latest (26.04, glibc
+    # 2.43): the published binary has to run on the machines that consume it,
+    # and a 26.04-built binary needs GLIBC_2.38/2.43 and CXXABI_1.3.15, which
+    # older hosts do not have. Keep this pinned.
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     permissions:
       contents: write
@@ -155,7 +159,7 @@ jobs:
           # this reference (see docs/PERFORMANCE.md).
           cmake -B build -DCMAKE_BUILD_TYPE=Release \
             -DLUAU_BUILD_TESTS=OFF \
-            -DCMAKE_CXX_FLAGS="-O3 -flto -march=znver3"
+            -DCMAKE_CXX_FLAGS="-O3 -flto -march=znver3 -static-libstdc++ -static-libgcc"
 
       - name: Build
         working-directory: luau-0.746

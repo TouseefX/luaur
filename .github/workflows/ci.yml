@@ -116,7 +116,23 @@ jobs:
           test -f nextest.log || { echo "::error::nextest.log was not produced"; exit 0; }
           # `failure-output=immediate` prints the panic message on the lines
           # right after the test header, so keep the surrounding window too.
-          grep -E -A6 "^[[:space:]]+FAIL \[|^[[:space:]]+Summary|panicked at|^error: " nextest.log > failed.log || true
+          # Snapshot failures are multi-kilobyte `left:`/`right:` pairs, far past
+          # the 64 KB a check-run annotation can carry. Write them into the run
+          # summary instead, which has no such limit and renders in the UI.
+          grep -E "left: |right: " nextest.log > snapshots.txt || true
+          if [ -s snapshots.txt ]; then
+            {
+              echo "## Snapshot diffs"
+              echo
+              echo '```'
+              head -c 500000 snapshots.txt
+              echo
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Keep the plain failure lines (not the long payloads) for annotations.
+          grep -E -A6 "^[[:space:]]+FAIL \\[|^[[:space:]]+Summary|panicked at|^error: " nextest.log \
+            | grep -v -E "left: |right: " > failed.log || true
           n=0
           while IFS= read -r line; do
             n=$((n + 1))

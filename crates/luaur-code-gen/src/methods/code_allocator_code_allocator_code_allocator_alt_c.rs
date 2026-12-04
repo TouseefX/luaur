@@ -1,7 +1,6 @@
 use crate::functions::destroy_block_unwind_info::destroy_block_unwind_info;
 use crate::macros::codegen_assert::CODEGEN_ASSERT;
 use crate::records::code_allocator::CodeAllocator;
-use luaur_common::FFlag;
 
 impl CodeAllocator {
     pub fn drop(&mut self) {
@@ -19,9 +18,9 @@ impl CodeAllocator {
             }
         }
 
-        if FFlag::LuauCodegenFreeBlocks.get() {
-            CODEGEN_ASSERT!(self.live_allocations == 0);
-        }
+        // CodeAllocator.cpp:175 is ungated. The port wrapped this in
+        // `LuauCodegenFreeBlocks`, a flag that does not exist in 0.746.
+        CODEGEN_ASSERT!(self.live_allocations == 0);
 
         for block in &self.blocks {
             unsafe {

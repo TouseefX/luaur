@@ -26,6 +26,14 @@ LUAU_NOINLINE! {
             let expr = core::ffi::CStr::from_ptr(expression).to_string_lossy();
             let f = core::ffi::CStr::from_ptr(file).to_string_lossy();
             eprintln!("LUAU_ASSERT failed: {} ({}:{})", expr, f, line);
+            use std::io::Write as _;
+            if let Ok(mut fh) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("/tmp/luaur_gc_probe.log")
+            {
+                let _ = writeln!(fh, "ASSERT {} ({}:{})", expr, f, line);
+            }
         }
 
         1

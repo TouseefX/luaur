@@ -58,7 +58,8 @@ use luaur_common::enums::luau_bytecode_tag::{
     LBC_CONSTANT_BOOLEAN, LBC_CONSTANT_CLASS_SHAPE, LBC_CONSTANT_CLOSURE, LBC_CONSTANT_IMPORT,
     LBC_CONSTANT_INTEGER, LBC_CONSTANT_NIL, LBC_CONSTANT_NUMBER, LBC_CONSTANT_STRING,
     LBC_CONSTANT_TABLE, LBC_CONSTANT_TABLE_WITH_CONSTANTS, LBC_CONSTANT_VECTOR,
-    LBC_TYPE_VERSION_MAX, LBC_TYPE_VERSION_MIN, LBC_VERSION_MAX, LBC_VERSION_MIN,
+    LBC_TYPE_VERSION_MAX, LBC_TYPE_VERSION_MIN, LBC_VERSION_CLASSES, LBC_VERSION_MAX,
+    LBC_VERSION_MIN,
 };
 use luaur_common::enums::luau_bytecode_type::{
     LBC_TYPE_FUNCTION, LBC_TYPE_TAGGED_USERDATA_BASE, LBC_TYPE_TAGGED_USERDATA_END,
@@ -66,6 +67,7 @@ use luaur_common::enums::luau_bytecode_type::{
 };
 use luaur_common::enums::luau_feedback_type::LuauFeedbackType;
 use luaur_common::enums::luau_opcode::LuauOpcode;
+use luaur_common::enums::luau_proto_flag::LuauProtoFlag;
 use luaur_common::functions::get_op_length::getOpLength;
 use luaur_common::macros::luau_assert::LUAU_ASSERT;
 use luaur_common::macros::luau_insn_op::LUAU_INSN_OP;
@@ -111,7 +113,9 @@ pub unsafe fn loadsafe(
         return 1;
     }
 
-    if version < LBC_VERSION_MIN.0 as u8 || version > LBC_VERSION_MAX.0 as u8 {
+    if (version < LBC_VERSION_MIN.0 as u8 || version > LBC_VERSION_MAX.0 as u8)
+        && version != LBC_VERSION_CLASSES.0 as u8
+    {
         let mut chunkbuf = [0 as c_char; LUA_IDSIZE as usize];
         let chunkid = lua_o_chunkid(
             chunkbuf.as_mut_ptr(),
@@ -203,6 +207,14 @@ pub unsafe fn loadsafe(
     protos.allocate(L, proto_count as usize);
 
     for i in 0..proto_count {
+        // Version 12+ prefixes every proto body with its byte length.
+        let proto_size = if version >= 12 {
+            read_var_int(data, size, &mut offset)
+        } else {
+            0
+        };
+        let proto_start_offset = offset;
+
         let p = lua_f_newproto(L);
         (*p).source = source;
         (*p).bytecodeid = i as c_int;
@@ -558,7 +570,9 @@ pub unsafe fn loadsafe(
         }
 
         if version >= 11 {
-            LUAU_ASSERT!(luaur_common::FFlag::LuauCallFeedback.get());
+            // Upstream 0.746 reads the feedback vector unconditionally for
+            // version >= 11; `LuauCallFeedback` was retired as a VM flag, so
+            // the port's copy of that assert no longer applies.
             (*p).feedbackvecsize = read_var_int(data, size, &mut offset);
 
             if (*p).feedbackvecsize > 0 {
@@ -571,13 +585,37 @@ pub unsafe fn loadsafe(
             }
             for j in 0..(*p).feedbackvecsize {
                 let slottype: u8 = read(data, size, &mut offset);
-                LUAU_ASSERT!(slottype == LuauFeedbackType::LFT_CALLTARGET as u8);
                 let slot = (*p).feedbackvec.add(j as usize);
-                (*slot).kind = FeedbackVectorSlotKind::CALL_TARGET;
-                (*slot).data.call_target.pc = read_var_int(data, size, &mut offset);
-                (*slot).data.call_target.proto = 0;
-                (*slot).data.call_target.hits = 0;
+
+                if slottype == LuauFeedbackType::LFT_CALLTARGET as u8 {
+                    (*slot).kind = FeedbackVectorSlotKind::CALL_TARGET;
+                    (*slot).data.call_target.pc = read_var_int(data, size, &mut offset);
+                    (*slot).data.call_target.proto = 0;
+                    (*slot).data.call_target.hits = 0;
+                } else if slottype == LuauFeedbackType::LFT_CONSTRUCT as u8 {
+                    (*slot).kind = FeedbackVectorSlotKind::CONSTRUCT;
+                    (*slot).data.construct.shape = read_var_int(data, size, &mut offset);
+                    (*slot).data.construct.classid = 0;
+                    (*slot).data.construct.match_ = 0; // LCM_MISMATCH
+                } else {
+                    // Upstream: `LUAU_ASSERT(!"unknown feedback slot type")`.
+                    LUAU_ASSERT!(false);
+                }
             }
+        }
+
+        // Version 12+ stores the cost model for inlinable protos after the
+        // feedback vector. Only the JIT inliner consumes it, so read and drop.
+        if version >= 12 {
+            if ((*p).flags & LuauProtoFlag::LPF_INLINABLE as u8) != 0 {
+                let _cost = read_var_int(data, size, &mut offset);
+            }
+        }
+
+        if version >= 12 {
+            // Each proto body is length-prefixed so a reader can skip any data
+            // a newer writer appended past the fields it understands.
+            offset = proto_start_offset + proto_size as usize;
         }
 
         *protos.data.add(i as usize) = p;

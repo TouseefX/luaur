@@ -11,8 +11,15 @@
 #[repr(u8)]
 pub enum LuauFeedbackType {
     LFT_CALLTARGET = 0,
+
+    // The following enumerations appear only in experimental bytecode versions
+    // and are subject to change. A `LFT_CONSTRUCT` slot is written in the same
+    // `kind` byte as `LFT_CALLTARGET`, but carries a table-shape id instead of
+    // a call-target pc.
+    LFT_CONSTRUCT = 1,
 }
 
 impl LuauFeedbackType {
     pub const LFT_CALLTARGET: Self = Self::LFT_CALLTARGET;
+    pub const LFT_CONSTRUCT: Self = Self::LFT_CONSTRUCT;
 }

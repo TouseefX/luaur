@@ -316,6 +316,13 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauDisallowRedefiningBuiltinTypes);
     // Compiler/src/Compiler.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauEmitCallFeedback);
+    // Bytecode/src/BytecodeBuilder.cpp
+    // Switches the feedback vector to the per-slot `kind` byte layout that
+    // bytecode version 13 writes.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileRefactorFeedback);
+    // Bytecode/src/BytecodeBuilder.cpp
+    // Gates LOP_FASTPCALL, which is what makes the compiler emit version 14.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileFastpcall);
     // Ast/src/PrettyPrinter.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauErrorTolerantPrettyPrinting);
     // Analysis/src/TypeInfer.cpp

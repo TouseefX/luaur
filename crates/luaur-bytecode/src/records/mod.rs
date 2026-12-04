@@ -48,3 +48,4 @@ pub mod typed_local_bytecode_builder;
 pub mod typed_local_bytecode_graph;
 pub mod typed_upval;
 pub mod userdata_type;
+pub mod feedback_slot;

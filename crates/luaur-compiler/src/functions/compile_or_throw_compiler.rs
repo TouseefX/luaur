@@ -87,8 +87,14 @@ pub fn compile_or_throw_bytecode_builder_parse_result_ast_name_table_compile_opt
         }
     }
 
+    // C++ `builtins` is a plain member (empty when folding is off); the port
+    // models it with a pointer that is only wired up under `-O2`. Any other
+    // consumer — notably the cost model that bytecode version 12+ writes for
+    // inlinable protos — would then dereference null, so wire it up
+    // unconditionally and let the emptiness of the map do the gating.
+    compiler.builtins_fold = &compiler.builtins as *const _;
+
     if options.optimization_level >= 2 && !compiler.getfenv_used && !compiler.setfenv_used {
-        compiler.builtins_fold = &compiler.builtins as *const _;
 
         let math = names.get(c"math".as_ptr());
         if !math.value.is_null() && get_global_state(&compiler.globals, math) == Global::Default {

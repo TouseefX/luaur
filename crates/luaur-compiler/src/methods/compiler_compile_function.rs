@@ -148,10 +148,28 @@ impl Compiler {
                 *protoflags |= 8; // LPF_INLINABLE = 1 << 3
             }
 
+            // C: `uint64_t costModel = 0;
+            //     if (FFlag::LuauEmitCallFeedback && isInlinable && upvals.empty())
+            //     { protoflags |= LPF_INLINABLE; costModel = modelCost(...); }
+            //     bytecode.endFunction(stackSize, upvals, protoflags, costModel);`
+            // The cost travels with the inlinable flag: version 12+ writes it
+            // into the proto right after the feedback vector.
+            let mut cost_model_for_proto: u64 = 0;
+            if (*protoflags & 8) != 0 {
+                cost_model_for_proto = model_cost_ast_node_ast_local_usize_dense_hash_map_ast_expr_call_i32_dense_hash_map_ast_expr_constant(
+                    func_ref.body as *mut AstNode,
+                    func_ref.args.data as *const _,
+                    func_ref.args.size,
+                    &*self.builtins_fold,
+                    &self.constants,
+                );
+            }
+
             (*self.bytecode).end_function(
                 self.stack_size as u8,
                 self.upvals.len() as u8,
                 *protoflags,
+                cost_model_for_proto,
             );
 
             {

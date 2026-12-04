@@ -22,6 +22,9 @@ pub struct BcFunction {
     pub nups: u8,
     pub is_vararg: bool,
     pub flags: u8,
+    /// Cost-model value, written after the feedback vector when the
+    /// `LPF_INLINABLE` flag is set (bytecode version 12+).
+    pub cost: u64,
 
     pub blocks: Vec<BcBlock>,
     pub instructions: Vec<BcInst>,
@@ -55,6 +58,7 @@ impl Default for BcFunction {
             nups: 0,
             is_vararg: false,
             flags: 0,
+            cost: 0,
             blocks: Vec::new(),
             instructions: Vec::new(),
             constants: Vec::new(),

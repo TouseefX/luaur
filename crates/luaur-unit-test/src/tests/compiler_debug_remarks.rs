@@ -15,7 +15,7 @@ fn compiler_debug_remarks() {
     bcb.add_debug_remark(core::format_args!("test remark #3"));
     bcb.emit_abc(LuauOpcode::LOP_RETURN, 0, 1, 0);
 
-    bcb.end_function(1, 0, 0);
+    bcb.end_function(1, 0, 0, 0);
 
     bcb.set_main_function(fid);
     bcb.finalize();

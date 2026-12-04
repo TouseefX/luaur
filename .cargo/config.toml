@@ -36,3 +36,10 @@ rustflags = [
 # `windows + gnu` so it never touches the (also-gnu) Linux target.
 [target.'cfg(all(windows, target_env = "gnu"))']
 rustflags = ["-C", "link-arg=-Wl,--stack,67108864"]
+
+# Offline builds in this sandbox: every dependency in Cargo.lock is vendored.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "/tmp/vendor"

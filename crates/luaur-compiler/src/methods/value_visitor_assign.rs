@@ -34,8 +34,8 @@ impl ValueVisitor {
                 unsafe {
                     LUAU_ASSERT!(
                         variable.last_used.is_null()
-                            || (*(*local).base.base.location.end
-                                >= (*(*variable.last_used).base.base.location.end))
+                            || ((*local).base.base.location.end
+                                >= (*variable.last_used).base.base.location.end)
                     );
                 }
                 variable.last_used = local as *mut _;

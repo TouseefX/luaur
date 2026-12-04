@@ -1,5 +1,5 @@
-use crate::macros::lua_c_objbarrier::luaC_objbarrier;
 use crate::macros::hvalue::hvalue;
+use crate::macros::lua_c_objbarrier::luaC_objbarrier;
 use crate::macros::sethvalue::sethvalue;
 use crate::macros::ttistable::ttistable;
 use crate::records::lua_table::LuaTable;

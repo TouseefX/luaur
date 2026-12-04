@@ -19,40 +19,96 @@ pub struct NativeContext {
         unsafe extern "C-unwind" fn(L: *mut lua_State, l: *const TValue, r: *const TValue) -> c_int,
     >,
     pub luaV_equalval: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, t1: *const TValue, t2: *const TValue) -> c_int,
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            t1: *const TValue,
+            t2: *const TValue,
+        ) -> c_int,
     >,
     pub luaV_doarithadd: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
     pub luaV_doarithsub: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
     pub luaV_doarithmul: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
     pub luaV_doarithdiv: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
     pub luaV_doarithidiv: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
     pub luaV_doarithmod: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
     pub luaV_doarithpow: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
     pub luaV_doarithunm: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue, rc: *const TValue),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            ra: StkId,
+            rb: *const TValue,
+            rc: *const TValue,
+        ),
     >,
-    pub luaV_dolen: Option<unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue)>,
+    pub luaV_dolen:
+        Option<unsafe extern "C-unwind" fn(L: *mut lua_State, ra: StkId, rb: *const TValue)>,
     pub luaV_gettable: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, t: *const TValue, key: *mut TValue, val: StkId),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            t: *const TValue,
+            key: *mut TValue,
+            val: StkId,
+        ),
     >,
     pub luaV_settable: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, t: *const TValue, key: *mut TValue, val: StkId),
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            t: *const TValue,
+            key: *mut TValue,
+            val: StkId,
+        ),
     >,
-    pub luaV_concat: Option<unsafe extern "C-unwind" fn(L: *mut lua_State, total: c_int, last: c_int)>,
+    pub luaV_concat:
+        Option<unsafe extern "C-unwind" fn(L: *mut lua_State, total: c_int, last: c_int)>,
 
     pub luaH_getn: Option<unsafe extern "C" fn(t: *mut core::ffi::c_void) -> c_int>,
     pub luaH_new: Option<
@@ -175,9 +231,14 @@ pub struct NativeContext {
             nresults: c_int,
         ) -> *mut core::ffi::c_void,
     >,
-    pub callEpilogC: Option<unsafe extern "C-unwind" fn(L: *mut lua_State, nresults: c_int, n: c_int)>,
+    pub callEpilogC:
+        Option<unsafe extern "C-unwind" fn(L: *mut lua_State, nresults: c_int, n: c_int)>,
     pub newUserdata: Option<
-        unsafe extern "C-unwind" fn(L: *mut lua_State, s: usize, tag: c_int) -> *mut core::ffi::c_void,
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            s: usize,
+            tag: c_int,
+        ) -> *mut core::ffi::c_void,
     >,
     pub getImport:
         Option<unsafe extern "C-unwind" fn(L: *mut lua_State, res: StkId, id: c_uint, pc: c_uint)>,
@@ -247,8 +308,9 @@ pub struct NativeContext {
             k: *mut TValue,
         ) -> *const u32,
     >,
-    pub executeGETVARARGSMultRet:
-        Option<unsafe extern "C-unwind" fn(L: *mut lua_State, pc: *const u32, base: StkId, rai: c_int)>,
+    pub executeGETVARARGSMultRet: Option<
+        unsafe extern "C-unwind" fn(L: *mut lua_State, pc: *const u32, base: StkId, rai: c_int),
+    >,
     pub executeGETVARARGSConst:
         Option<unsafe extern "C-unwind" fn(L: *mut lua_State, base: StkId, rai: c_int, b: c_int)>,
     pub executeDUPCLOSURE: Option<

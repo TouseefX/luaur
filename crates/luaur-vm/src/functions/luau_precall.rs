@@ -38,12 +38,12 @@ pub unsafe fn luau_precall(
     // C++ `ci->p = getproto(ccl)` — cached so the JIT's call sequence (which
     // reads `offsetof(CallInfo, p)`) and the interpreter agree.
     // C++ `getproto(cl)`: reads the union's `l.p` regardless of `isC`
-        // (`EmitCommonX64.cpp` relies on `ci->p` being non-null even for C
-        // closures — it dereferences `proto->execdata` before checking flags).
-        (*ci).p = {
-            let cl_ref: &Closure = &*ccl;
-            cl_ref.inner.l.p
-        };
+    // (`EmitCommonX64.cpp` relies on `ci->p` being non-null even for C
+    // closures — it dereferences `proto->execdata` before checking flags).
+    (*ci).p = {
+        let cl_ref: &Closure = &*ccl;
+        cl_ref.inner.l.p
+    };
     (*ci).base = func.add(1);
     (*ci).top = (*L).top.add((*ccl).stacksize as usize);
     (*ci).savedpc = core::ptr::null();

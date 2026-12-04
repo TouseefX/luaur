@@ -322,4 +322,3 @@ const fn r_base() -> RegisterX64 {
         bits: (14u8 << RegisterX64::INDEX_SHIFT) | SizeX64::qword as u8,
     }
 }
-

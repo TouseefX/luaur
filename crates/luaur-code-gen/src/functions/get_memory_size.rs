@@ -17,6 +17,9 @@ pub fn get_memory_size(L: *mut lua_State, proto: *mut Proto) -> usize {
 }
 
 #[export_name = "luaur_get_memory_size"]
-pub unsafe extern "C-unwind" fn get_memory_size_export(L: *mut lua_State, proto: *mut Proto) -> usize {
+pub unsafe extern "C-unwind" fn get_memory_size_export(
+    L: *mut lua_State,
+    proto: *mut Proto,
+) -> usize {
     get_memory_size(L, proto)
 }

@@ -9,6 +9,7 @@ use crate::records::class_shape::ClassShape;
 use crate::records::constant::Constant;
 use crate::records::debug_local_bytecode_builder::DebugLocal;
 use crate::records::debug_upval::DebugUpval;
+use crate::records::feedback_slot::FeedbackSlotKind;
 use crate::records::function::Function;
 use crate::records::table_shape::TableShape;
 use crate::records::typed_local_bytecode_builder::TypedLocal;
@@ -17,7 +18,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp;
 use luaur_common::enums::luau_bytecode_tag::LuauBytecodeTag;
-use crate::records::feedback_slot::FeedbackSlotKind;
 use luaur_common::enums::luau_feedback_type::LuauFeedbackType;
 use luaur_common::enums::luau_proto_flag::LuauProtoFlag;
 use luaur_common::macros::luau_assert::LUAU_ASSERT;
@@ -206,8 +206,7 @@ impl BytecodeBuilder {
             // `LuauCompileRefactorFeedback` is the upstream switch between the
             // v12 fixed-kind layout and this one; it is on for any build that
             // emits version 13 or above.
-            if FFlag::LuauCompileRefactorFeedback.get()
-                || FFlag::DebugLuauUserDefinedClasses.get()
+            if FFlag::LuauCompileRefactorFeedback.get() || FFlag::DebugLuauUserDefinedClasses.get()
             {
                 write_var_int(ss, self.fb_slots.len() as u64);
 

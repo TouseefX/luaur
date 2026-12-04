@@ -5,9 +5,7 @@ use luaur_common::macros::luau_assert::LUAU_ASSERT;
 
 impl BytecodeBuilder {
     pub fn add_fb_slot(&mut self, t: LuauFeedbackType) -> u32 {
-        LUAU_ASSERT!(
-            t == LuauFeedbackType::LFT_CALLTARGET || t == LuauFeedbackType::LFT_CONSTRUCT
-        );
+        LUAU_ASSERT!(t == LuauFeedbackType::LFT_CALLTARGET || t == LuauFeedbackType::LFT_CONSTRUCT);
 
         let kind = if t == LuauFeedbackType::LFT_CONSTRUCT {
             FeedbackSlotKind::CONSTRUCT

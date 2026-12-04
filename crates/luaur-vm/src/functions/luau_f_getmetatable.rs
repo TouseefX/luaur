@@ -8,12 +8,12 @@ use crate::macros::ttisnil::ttisnil;
 use crate::macros::ttistable::ttistable;
 use crate::macros::ttisuserdata::ttisuserdata;
 use crate::macros::ttype::ttype;
-use crate::type_aliases::tms::TMS;
 use crate::macros::uvalue::uvalue;
 use crate::records::lua_table::LuaTable;
 use crate::type_aliases::lua_state::lua_State;
 use crate::type_aliases::stk_id::StkId;
 use crate::type_aliases::t_value::TValue;
+use crate::type_aliases::tms::TMS;
 
 #[allow(non_snake_case)]
 pub unsafe fn luau_f_getmetatable(

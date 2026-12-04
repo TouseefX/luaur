@@ -11,8 +11,8 @@
 
 use std::ffi::CString;
 
-use luaur_vm::functions::lua_l_newstate::lua_l_newstate;
 use luaur_vm::functions::lua_close::lua_close;
+use luaur_vm::functions::lua_l_newstate::lua_l_newstate;
 use luaur_vm::functions::luau_load::luau_load;
 
 fn fixture(name: &str) -> Vec<u8> {

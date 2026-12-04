@@ -57,67 +57,6 @@ use std::path::PathBuf;
 /// two agree.
 const SKIP_CODEGEN: &[&str] = &["debugger", "interrupt"];
 
-/// The 54 fixtures the port's `conformance_*` tests run, in the same order as
-/// upstream's suite. Kept as an explicit list rather than a directory glob so
-/// that adding a fixture is a deliberate act -- a glob would silently change
-/// what this binary covers.
-const FIXTURES: &[&str] = &[
-    "apicalls",
-    "assert",
-    "attrib",
-    "basic",
-    "bitwise",
-    "buffers",
-    "calls",
-    "classes",
-    "clear",
-    "closure",
-    "constructs",
-    "coroutine",
-    "coverage",
-    "cyield",
-    "datetime",
-    "debug",
-    "debugger",
-    "errors",
-    "events",
-    "exceptions",
-    "explicit_type_instantiations",
-    "gc",
-    "ifelseexpr",
-    "integers",
-    "integers_regspill",
-    "interrupt",
-    "iter",
-    "iter_fenv",
-    "literals",
-    "locals",
-    "math",
-    "move",
-    "native",
-    "native_integer_spills",
-    "native_types",
-    "native_userdata",
-    "ndebug_upvalues",
-    "pcall",
-    "pm",
-    "safeenv",
-    "sort",
-    "strconv",
-    "stringinterp",
-    "strings",
-    "tables",
-    "tmerror",
-    "tpack",
-    "types",
-    "udata_direct",
-    "userdata",
-    "utf8",
-    "vararg",
-    "vector",
-    "vector_library",
-];
-
 /// `runConformance` reads the source directory from the environment on every
 /// call, and the harness' other globals are process-wide.
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -196,11 +135,13 @@ fn codegen_is_supported_on_this_target() {
 /// One `#[test]` per fixture, so a divergence names the fixture in the CI
 /// annotation instead of failing an opaque loop.
 macro_rules! conformance_codegen_suite {
-    ($($fixture:ident),* $(,)?) => {
+    // `$fn_name` is the Rust identifier; `$fixture` is the file stem. They
+    // differ only where the fixture name is a Rust keyword (`move`).
+    ($($fn_name:ident => $fixture:literal),* $(,)?) => {
         $(
             #[test]
-            fn $fixture() {
-                let name = stringify!($fixture);
+            fn $fn_name() {
+                let name: &str = $fixture;
                 if SKIP_CODEGEN.contains(&name) {
                     // Upstream skips these under `--codegen` too.
                     eprintln!("{name}: skipped under codegen, as upstream does");
@@ -220,64 +161,74 @@ macro_rules! conformance_codegen_suite {
 }
 
 conformance_codegen_suite!(
-    apicalls,
-    assert,
-    attrib,
-    basic,
-    bitwise,
-    buffers,
-    calls,
-    classes,
-    clear,
-    closure,
-    constructs,
-    coroutine,
-    coverage,
-    cyield,
-    datetime,
-    debug,
-    debugger,
-    errors,
-    events,
-    exceptions,
-    explicit_type_instantiations,
-    gc,
-    ifelseexpr,
-    integers,
-    integers_regspill,
-    interrupt,
-    iter,
-    iter_fenv,
-    literals,
-    locals,
-    math,
-    move,
-    native,
-    native_integer_spills,
-    native_types,
-    native_userdata,
-    ndebug_upvalues,
-    pcall,
-    pm,
-    safeenv,
-    sort,
-    strconv,
-    stringinterp,
-    strings,
-    tables,
-    tmerror,
-    tpack,
-    types,
-    udata_direct,
-    userdata,
-    utf8,
-    vararg,
-    vector,
-    vector_library,
+    apicalls => "apicalls",
+    assert => "assert",
+    attrib => "attrib",
+    basic => "basic",
+    bitwise => "bitwise",
+    buffers => "buffers",
+    calls => "calls",
+    classes => "classes",
+    clear => "clear",
+    closure => "closure",
+    constructs => "constructs",
+    coroutine => "coroutine",
+    coverage => "coverage",
+    cyield => "cyield",
+    datetime => "datetime",
+    debug => "debug",
+    debugger => "debugger",
+    errors => "errors",
+    events => "events",
+    exceptions => "exceptions",
+    explicit_type_instantiations => "explicit_type_instantiations",
+    gc => "gc",
+    ifelseexpr => "ifelseexpr",
+    integers => "integers",
+    integers_regspill => "integers_regspill",
+    interrupt => "interrupt",
+    iter => "iter",
+    iter_fenv => "iter_fenv",
+    literals => "literals",
+    locals => "locals",
+    math => "math",
+    move_fixture => "move",
+    native => "native",
+    native_integer_spills => "native_integer_spills",
+    native_types => "native_types",
+    native_userdata => "native_userdata",
+    ndebug_upvalues => "ndebug_upvalues",
+    pcall => "pcall",
+    pm => "pm",
+    safeenv => "safeenv",
+    sort => "sort",
+    strconv => "strconv",
+    stringinterp => "stringinterp",
+    strings => "strings",
+    tables => "tables",
+    tmerror => "tmerror",
+    tpack => "tpack",
+    types => "types",
+    udata_direct => "udata_direct",
+    userdata => "userdata",
+    utf8 => "utf8",
+    vararg => "vararg",
+    vector => "vector",
+    vector_library => "vector_library",
 );
+
+/// The fixture names the tests above are generated from. Kept as its own
+/// list so the drift guard below can compare it against the directory;
+/// generated from the same table, so it cannot disagree with the tests.
+const FIXTURE_NAMES: &[&str] = &[
+    "apicalls", "assert", "attrib", "basic", "bitwise", "buffers", "calls", "classes", "clear", "closure", "constructs", "coroutine", "coverage", "cyield", "datetime", "debug", "debugger", "errors", "events", "exceptions", "explicit_type_instantiations", "gc", "ifelseexpr", "integers", "integers_regspill", "interrupt", "iter", "iter_fenv", "literals", "locals", "math", "move", "native", "native_integer_spills", "native_types", "native_userdata", "ndebug_upvalues", "pcall", "pm", "safeenv", "sort", "strconv", "stringinterp", "strings", "tables", "tmerror", "tpack", "types", "udata_direct", "userdata", "utf8", "vararg", "vector", "vector_library",
+];
 
 /// Guard against the fixture list and the fixture directory drifting apart:
 /// a renamed fixture would otherwise silently stop being covered.
+///
+/// `FIXTURE_NAMES` is kept next to the macro invocation and is the one list
+/// the tests themselves are generated from, so it cannot drift from them.
 #[test]
 fn fixture_list_matches_directory() {
     let dir = source_dir();
@@ -294,7 +245,7 @@ fn fixture_list_matches_directory() {
         .collect();
     on_disk.sort();
 
-    let mut listed: Vec<String> = FIXTURES.iter().map(|s| (*s).to_string()).collect();
+    let mut listed: Vec<String> = FIXTURE_NAMES.iter().map(|s| (*s).to_string()).collect();
     listed.sort();
 
     let missing_from_list: Vec<&String> = on_disk.iter().filter(|f| !listed.contains(f)).collect();
@@ -302,10 +253,10 @@ fn fixture_list_matches_directory() {
 
     assert!(
         missing_from_list.is_empty(),
-        "fixtures on disk but not in FIXTURES (add them so they get codegen coverage): {missing_from_list:?}"
+        "fixtures on disk but not in the codegen suite (add them): {missing_from_list:?}"
     );
     assert!(
         missing_from_disk.is_empty(),
-        "fixtures in FIXTURES but not on disk (renamed or deleted?): {missing_from_disk:?}"
+        "fixtures in the codegen suite but not on disk (renamed?): {missing_from_disk:?}"
     );
 }

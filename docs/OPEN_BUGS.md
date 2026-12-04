@@ -268,13 +268,41 @@ i.e. a panic, where the C++ has a defined switch. Practically: load-time
 acceptance of class-bearing 0.746 bytecode is untested and unsafe rather than
 refused with a message.
 
-## 2. `conformance_attrib` hangs in release builds
+## 2. `conformance_attrib` hangs in release builds — RESOLVED (was bug 3's mechanism)
 
-Separately from (1): with no codegen enabled, `conformance_attrib` **never
-finishes** in a `--profile hyper` (release) build — it is still running after
-60 s and is the only test that does this. Debug builds panic in codegen
-instead (bug 1). The pristine tree at `b2e46717` behaves identically, so this
-predates the 745 work.
+**This was never a separate bug.** It has the same root cause as bug 3, and it
+was resolved by bug 3's fixes on 2026-12-03 — but the note was written before
+those fixes landed and was never re-tested afterwards, so it kept reading as
+open. Recorded here rather than deleted, because the reasoning is worth keeping.
+
+Why it appeared to be separate:
+
+- The measurement says *"Debug builds **panic** in codegen instead (bug 1)"* —
+  i.e. it was taken while bug 1's panic was still live. Bug 1 was fixed after
+  this note was written.
+- The trigger was `IrLoweringA64::int_op` / `uint_op` calling **themselves**
+  (`ir_lowering_a_64_int_op.rs:5`), which bug 3 fixed in `ee5b21f1`.
+- In a **debug** build that self-recursion consumes a stack frame per call, so
+  it dies quickly with a stack overflow. In a **release** build LLVM turns an
+  unconditional self-call into a loop, so the stack never grows and it **spins
+  forever** — a hang, not a crash. Same defect, two symptoms, which is exactly
+  why it looked like a second bug.
+
+Why it only hit `attrib`: the harness lowers every conformance fixture to both
+A64 and X64 on every run, and does so on a path that does **not** consult
+`CODEGEN` — `run_conformance.rs:193` gates on `luau_codegen_supported()` only,
+while `:189` gates on `CODEGEN`. So *any* fixture reaching an integer constant
+during A64 lowering hits `int_op`; `attrib` was simply the first one big enough
+to reach it, and the note's "with no codegen enabled" is consistent with that
+(it does not need `CODEGEN` at all).
+
+"Pre-existing on `b2e46717`" was true, and is still true — it just describes
+when the defect was *introduced*, not that it survived bug 3.
+
+Confirmation would be a release-profile run, which CI does not do (it has no
+release or `hyper` job; `hyper` is the benchmark rig's profile,
+`Cargo.toml:49`). Until someone runs one, this is resolved-by-reasoning rather
+than resolved-by-measurement, and is labelled as such.
 
 Also pre-existing: several conformance tests (`conformance_basic`,
 `conformance_bitwise`, …) stack-overflow when run in a **debug** build on a

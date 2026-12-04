@@ -143,14 +143,37 @@ jobs:
       - name: cargo fmt --all --check
         run: cargo fmt --all --check
 
-      # Prints the exact diff rustfmt wants when the check above fails, so a
-      # formatting break can be fixed without reproducing the toolchain.
+      # Surfaces the exact diff rustfmt wants as check annotations, so a
+      # formatting break can be diagnosed from the API without being able to
+      # read the job log.
       - name: Show required formatting diff
         if: failure()
         run: |
           cargo fmt --all
-          git --no-pager diff --stat
-          git --no-pager diff | head -400
+          git --no-pager diff > /tmp/fmt.diff
+          python3 -c "
+          import json, os, urllib.request
+          text = open('/tmp/fmt.diff', encoding='utf-8', errors='replace').read()
+          ann, cur = [], None
+          for ln in text.splitlines():
+              if ln.startswith('+++ b/'):
+                  cur = ln[6:]
+              elif cur and ln.startswith(('+', '-')) and not ln.startswith(('+++', '---')):
+                  ann.append({'path': cur, 'start_line': 1, 'end_line': 1,
+                              'annotation_level': 'failure', 'message': ln[:900]})
+          url = os.environ['ANNOTATE_URL']
+          hdrs = {'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN'],
+                  'Accept': 'application/vnd.github+json',
+                  'Content-Type': 'application/json'}
+          for i in range(0, len(ann), 40):
+              req = urllib.request.Request(url, data=json.dumps(ann[i:i+40]).encode(),
+                                           headers=hdrs, method='POST')
+              urllib.request.urlopen(req)
+          print('annotated %d lines across %d files' % (len(ann), len({a['path'] for a in ann})))
+          "
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANNOTATE_URL: ${{ github.api_url }}/repos/${{ github.repository }}/check-runs/${{ job.check_run_id }}/annotations
 
   # The headline claim — the compiler, VM and type checker build for
   # wasm32-unknown-unknown with no C toolchain — verified on every push.

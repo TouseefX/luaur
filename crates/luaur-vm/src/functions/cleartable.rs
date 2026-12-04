@@ -59,6 +59,13 @@ pub unsafe fn cleartable(l: *mut lua_State, mut list: *mut GCObject) -> usize {
             }
         }
 
+        if std::env::var("LUAUR_GC_DEBUG").is_ok() {
+            eprintln!(
+                "GCDBG cleartable h={:?} hsize={} sizearray={} activevalues={} weakhead={:?}",
+                h, hsize, (*h).sizearray, activevalues, (*l).global.as_ref().map(|g| g.weak).unwrap_or(core::ptr::null_mut())
+            );
+        }
+
         let modev = gettablemode((*l).global, h);
         if !modev.is_null() && contains_s(modev) && activevalues < hsize * 3 / 8 {
             tableresizeprotected(l, h, activevalues);

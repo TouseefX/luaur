@@ -43,7 +43,11 @@ fn conformance_gc() {
     let initial_lua_state = unsafe { lua_newstate(Some(blockable_realloc), core::ptr::null_mut()) };
 
     runConformance(
-        c"gc.luau".as_ptr(),
+        if std::env::var("LUAUR_GC_PROBE").is_ok() {
+            c"zz_probe.luau".as_ptr()
+        } else {
+            c"gc.luau".as_ptr()
+        },
         Some(conformance_gc_setup),
         None,
         initial_lua_state,

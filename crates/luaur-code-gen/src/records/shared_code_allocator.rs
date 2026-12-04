@@ -44,7 +44,7 @@ impl SharedCodeAllocator {
             }
 
             let native_module_ptr =
-                NativeModule::boxed_with_code_allocation_data(
+                crate::records::native_module::boxed_with_code_allocation_data(
                     self as *mut SharedCodeAllocator,
                     &Some(*module_id),
                     result,

@@ -1,4 +1,3 @@
-use crate::records::native_module::NativeModule;
 use crate::records::native_module_ref::NativeModuleRef;
 use crate::records::shared_code_allocator::SharedCodeAllocator;
 use crate::type_aliases::native_proto_exec_data_ptr::NativeProtoExecDataPtr;
@@ -26,7 +25,8 @@ impl SharedCodeAllocator {
                 return NativeModuleRef::default();
             }
 
-            let native_module_ptr = NativeModule::boxed_with_code_allocation_data(
+            let native_module_ptr =
+                crate::records::native_module::boxed_with_code_allocation_data(
                 self as *mut SharedCodeAllocator,
                 &None,
                 result,

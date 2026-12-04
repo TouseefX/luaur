@@ -19,7 +19,7 @@ impl ValueVisitor {
         unsafe {
             let body = &(*node).body;
             for i in 0..body.size {
-                luaur_ast::visit::ast_stat_visit(*body.data.add(i), self);
+                luaur_ast::visit::ast_stat_visit(*body.data.add(i), &mut *self);
             }
         }
 

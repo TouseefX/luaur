@@ -30,7 +30,7 @@ impl Compiler {
         LUAU_ASSERT!(luaur_common::FFlag::LuauCompileReuseLocalRegs.get());
         LUAU_ASSERT!(start <= self.local_stack.len());
 
-        let stat_start = unsafe { (*before_stat).base.base.location.begin };
+        let stat_start = unsafe { (*before_stat).base.location.begin };
         let debugpc = unsafe { (*self.bytecode).get_debug_pc() };
 
         // Copies are taken out of the maps before anything mutates `self`: the

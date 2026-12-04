@@ -17,6 +17,7 @@ pub mod fenv_visitor;
 pub mod function;
 pub mod function_visitor;
 pub mod hasher;
+pub mod free_local;
 pub mod inline_arg;
 pub mod inline_frame;
 pub mod l_value;

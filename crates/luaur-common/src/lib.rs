@@ -89,6 +89,11 @@ pub fn set_all_flags(value: bool) {
     FFlag::LuauDirectFieldGet.set(value);
     FFlag::LuauDisallowRedefiningBuiltinTypes.set(value);
     FFlag::LuauEmitCallFeedback.set(value);
+    // `LuauCompileReuseLocalRegs` and `LuauCompileReuseLowersLimit` are
+    // deliberately NOT listed here. They are declared default-`true` (see their
+    // definitions) because they mirror a behaviour the reference compiler always
+    // runs with; `set_all_flags(false)` must not be able to switch them off and
+    // silently reintroduce the 200-live-local divergence.
     FFlag::LuauErrorTolerantPrettyPrinting.set(value);
     FFlag::LuauExplicitTypeInstantiationSupport.set(value);
     // Experimental "export values" syntax is intentionally NOT enabled here: it
@@ -316,6 +321,17 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauDisallowRedefiningBuiltinTypes);
     // Compiler/src/Compiler.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauEmitCallFeedback);
+    // Compiler/src/Compiler.cpp. Upstream declares these `LUAU_FASTFLAGVARIABLE`
+    // (default `false`) and relies on `setLuauFlagsDefault()` to turn them on for
+    // every CLI entry point (CLI/src/Flags.cpp:42 enables *every* `Luau*` flag).
+    // Here they are declared `true` instead: a process that never calls
+    // `set_all_flags` must still compile what the reference compiler compiles,
+    // and the unit tests never call it. `ReuseLocalRegs` is the one that changes
+    // emitted bytecode; `ReuseLowersLimit` must move in lockstep because it
+    // selects `activeLocals` as the quantity the 200-local limit counts --
+    // see docs/OPEN_BUGS.md #4.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileReuseLocalRegs, true);
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileReuseLowersLimit, true);
     // Bytecode/src/BytecodeBuilder.cpp
     // Switches the feedback vector to the per-slot `kind` byte layout that
     // bytecode version 13 writes.

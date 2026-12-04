@@ -7,17 +7,62 @@ impl Compiler {
     pub fn pop_locals(&mut self, start: usize) {
         LUAU_ASSERT!(start <= self.local_stack.len());
 
+        let reuse = luaur_common::FFlag::LuauCompileReuseLocalRegs.get();
+        let debugpc = unsafe { (*self.bytecode).get_debug_pc() };
+
         for i in start..self.local_stack.len() {
             let local = self.local_stack[i];
-            let l = self.locals.find_mut(&local);
-            LUAU_ASSERT!(l.is_some());
-            let l = l.unwrap();
+            let Some(&l) = self.locals.find(&local) else {
+                continue;
+            };
+
+            if reuse {
+                if l.reused {
+                    // The local went out of scope completely, so its register can
+                    // no longer be recycled. Retire it: flush the debug range it
+                    // was holding open, then drop it from the free list.
+                    if let Some(pos) = self.free_local_regs.iter().position(|f| f.reg == l.reg) {
+                        let free = self.free_local_regs[pos];
+                        self.record_local_debug_info(
+                            free.ast_local,
+                            &free.local,
+                            free.is_argument,
+                            debugpc,
+                        );
+                        self.free_local_regs.remove(pos);
+                    }
+
+                    // `release_local` already dropped this local's own use of the
+                    // register and decremented `active_locals`; only the flag is
+                    // left to clear here.
+                    if let Some(l) = self.locals.find_mut(&local) {
+                        l.reused = false;
+                    }
+                    continue;
+                }
+
+                if l.allocated {
+                    let mut allocated = true;
+                    self.release_local(l.reg, &mut allocated);
+                    if let Some(l) = self.locals.find_mut(&local) {
+                        l.allocated = allocated;
+                    }
+                    self.record_local_debug_info(local, &l, i < self.arg_count, debugpc);
+                    continue;
+                }
+
+                LUAU_ASSERT!(false); // this local was never allocated
+                continue;
+            }
+
+            // Pre-`LuauCompileReuseLocalRegs` behaviour.
             LUAU_ASSERT!(l.allocated);
 
-            l.allocated = false;
+            if let Some(l) = self.locals.find_mut(&local) {
+                l.allocated = false;
+            }
 
             if self.options.debug_level >= 2 {
-                let debugpc = unsafe { (*self.bytecode).get_debug_pc() };
                 unsafe {
                     (*self.bytecode).push_debug_local(
                         sref_ast_name((*local).name),
@@ -29,7 +74,6 @@ impl Compiler {
             }
 
             if self.options.type_info_level >= 1 && i >= self.arg_count {
-                let debugpc = unsafe { (*self.bytecode).get_debug_pc() };
                 let ty = self
                     .local_types
                     .find(&local)

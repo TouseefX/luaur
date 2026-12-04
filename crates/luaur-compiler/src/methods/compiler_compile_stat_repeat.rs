@@ -38,7 +38,11 @@ impl Compiler {
             let mut condition_locals = 0;
 
             for i in 0..(*body).body.size {
-                self.compile_stat(unsafe { *(*body).body.data.add(i as usize) });
+                let body_stat = unsafe { *(*body).body.data.add(i as usize) };
+                if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                    self.pop_stat_locals(body, body_stat as *mut _, old_locals);
+                }
+                self.compile_stat(body_stat);
 
                 self.loops.last_mut().unwrap().local_offset_continue = self.local_stack.len();
 

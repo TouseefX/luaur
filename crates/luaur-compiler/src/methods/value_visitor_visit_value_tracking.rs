@@ -37,6 +37,23 @@ impl ValueVisitor {
                     .unwrap_or(&core::ptr::null_mut());
                 self.variables.get_or_insert(var_ptr).init = core::ptr::null_mut();
             }
+
+            if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                let owner = self
+                    .block_owner_stack
+                    .last()
+                    .copied()
+                    .unwrap_or(core::ptr::null_mut());
+
+                for i in 0..vars_len {
+                    let var_ptr = *node_ref
+                        .vars
+                        .as_slice()
+                        .get(i as usize)
+                        .unwrap_or(&core::ptr::null_mut());
+                    self.variables.get_or_insert(var_ptr).owner = owner;
+                }
+            }
         }
 
         true

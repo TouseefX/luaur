@@ -60,8 +60,13 @@ impl Compiler {
             let mut terminates_early = false;
             self.current_function = func;
 
+            let old_locals = self.local_stack.len();
+
             for i in 0..(*stat).body.size {
                 let body_stat = *(*stat).body.data.add(i);
+                if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                    self.pop_stat_locals(stat, body_stat as *mut _, old_locals);
+                }
                 self.compile_stat(body_stat);
                 if self.always_terminates(body_stat) {
                     terminates_early = true;
@@ -218,6 +223,11 @@ impl Compiler {
 
             self.upvals.clear();
             self.stack_size = 0;
+
+            if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                self.free_local_regs.clear();
+            }
+
             self.arg_count = 0;
             self.has_loops = false;
             self.current_function = core::ptr::null_mut();

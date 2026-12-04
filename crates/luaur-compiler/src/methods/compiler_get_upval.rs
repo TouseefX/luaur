@@ -25,7 +25,15 @@ impl Compiler {
         }
 
         if self.variables.find(&local).map_or(false, |v| v.written) {
-            self.locals.get_or_insert(local).captured = true;
+            let l = self.locals.get_or_insert(local);
+            l.captured = true;
+            let (allocated, reg) = (l.allocated, l.reg);
+
+            // A captured register's value must survive a closure boundary, so it
+            // may not be recycled while the capture is live (`Compiler.cpp:178`).
+            if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() && allocated {
+                self.reg_captured[reg as usize] = true;
+            }
         }
 
         self.upvals.push(local);

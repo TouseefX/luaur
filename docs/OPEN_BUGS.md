@@ -197,6 +197,17 @@ flag that governs the other side of the same interaction.
 
 ## 1b. The JIT is never exercised by the conformance suite
 
+> **Status: harness landed (`9c982294`, `9bba43a0`, `adbc0270`); the JIT run
+> itself is blocked on a real refactor, see 1b-i below.** `run_conformance`'s
+> `CODEGEN` was a `static mut` only `main.rs` ever set, so every `#[test]`
+> left it false. `tests/conformance_codegen_suite.rs` now runs all 54 fixtures
+> with `CODEGEN` forced on, in its own process so it cannot race the 54
+> `conformance_*` tests at `test-threads = 6` — which is also closer to
+> upstream, whose `codegen` is a plain `extern bool` set once from
+> `main.cpp:557`.
+
+
+
 Found while re-checking bug 1. Upstream's `luau-tests` takes a `--codegen`
 flag (`tests/main.cpp:557`) that makes `runConformance` compile every
 conformance script to native code and execute it (`Conformance.test.cpp:335`,
@@ -225,6 +236,61 @@ Making `CODEGEN` a per-test opt-in is not enough on its own: it is a
 correct fix threads the flag through `runConformance` as a parameter (it
 already has the `skip_codegen` slot) or runs the codegen pass in a separate
 process/nextest group.
+
+## 1b-i. `LuauCodegenFreeBlocks` is port-invented and cannot be removed piecemeal
+
+Found by the new codegen suite's first run. This is a **blocked** item, recorded
+so it is not re-attempted blind — an earlier attempt is in `547f2e73` and was
+reverted in `378c3f3f`.
+
+`FFlag::LuauCodegenFreeBlocks` **does not exist in Luau 0.699 or 0.746** (checked
+against both tags). It is entirely port-invented, and unlike `LuauCallFeedback`
+(§1a-bis) it is not inert: it guards **both sides** of the code-allocation
+lifecycle, across ~14 sites in `luaur-code-gen` plus 13 unit tests that set it.
+
+The first symptom was:
+
+```
+LUAU_ASSERT failed: self.live_allocations == 0
+  (code_allocator_code_allocator_code_allocator_alt_c.rs:23)
+```
+
+...because `shared_code_allocator_erase_native_module_if_unreferenced.rs`
+only calls `deallocate` when the flag is on, while *also* only asserting
+`live_allocations == 0` when it is on. With the flag off, the leak and the
+assert cancel out. `set_all_flags(true)` — which the codegen suite runs to
+mirror upstream's `--codegen --fflags=true` — turns the assert on while the
+deallocate stays gated, splitting them.
+
+**Why it cannot be fixed by deleting the gates** (what `547f2e73` tried, and
+what the suite then caught): with the gates gone, the teardown path
+unconditionally demands code-allocation data from modules that never had any.
+`native_module_get_code_allocation_data` asserts the flag exactly because the
+port has **two** `NativeModule` constructors and one of them
+(`..._optional_module_id_u8_vector_native_proto_exec_data_ptr`) builds a module
+from a bare `module_base_address` with `code_allocation_data: default()`. The
+unit tests `shared_code_allocator_anonymous_module_lifetime` and
+`shared_code_allocator_native_proto_refcounting` exercise exactly that path, so
+removing the gate breaks them.
+
+Upstream has **one** constructor, which always takes
+`CodeAllocationData` (`SharedCodeAllocator.cpp:44`), and
+`getCodeAllocationData` is a plain accessor (`:121-124`). So the faithful
+change is not "delete the flag": it is
+
+1. collapse the port's two `NativeModule` constructors into upstream's one,
+2. give every insert path real `CodeAllocationData`,
+3. then delete every `LuauCodegenFreeBlocks` reference and its 13 test
+   `ScopedFastFlag` lines.
+
+That is a refactor of the allocator's ownership model, not a bug fix. **Blocked
+on:** an owner decision about whether to do that refactor, and a machine that
+can run the code allocator unit tests in a loop — the failure mode is a
+refcount/leak interaction, so it wants more than one CI cycle.
+
+Severity: **not** a correctness or leak bug in the default configuration (the
+two gates cancel). It only bites when the flag is set independently, which is
+what the new codegen suite does.
 
 ## 1c. Experimental-feature coverage: what is flag-gated and unported
 

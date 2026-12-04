@@ -268,8 +268,10 @@ LOADN R9 2
 LOADN R10 4
 CALL R8 2 1
 MUL R4 R7 R8
-MOVE R7 R4
-RETURN R5 3
+MOVE R7 R5
+MOVE R8 R6
+MOVE R9 R4
+RETURN R7 3
 "#;
     assert_eq!(format!("\n{}", actual), expected);
 }

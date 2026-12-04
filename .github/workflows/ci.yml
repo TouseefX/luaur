@@ -168,18 +168,39 @@ jobs:
               "pairs": sum(len(t["pairs"]) for t in tests),
               "names": [t["test"] for t in tests],
           }))
+
+          # Assertion failures are not the only way a test dies: an abort or a
+          # signal (`SIGTRAP`, `SIGSEGV`, Windows `0x80000003`) prints no
+          # `left:`/`right:` pair and would otherwise be invisible here.
+          kinds = {}
+          broken = []
+          kind_re = re.compile(
+              r"^\s+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK)"
+              r" \[.*?\] \(\s*\d+/\d+\) (\S+) (\S+)$"
+          )
+          for line in open("nextest.log", errors="replace"):
+              m = kind_re.match(line.rstrip())
+              if not m:
+                  continue
+              kind, binary, name = m.groups()
+              kinds[kind] = kinds.get(kind, 0) + 1
+              if kind != "FAIL":
+                  broken.append({"kind": kind, "test": name})
+          print("SNAPKINDS " + json.dumps(kinds))
+          for rec in broken:
+              print("SNAPBROKEN " + json.dumps(rec))
           PYEOF
           python3 summarize.py || true
 
           # Keep the plain failure lines (not the long payloads) for annotations.
           ANSI='s/\x1b\[[0-9;]*m//g'
           sed -e "$ANSI" nextest.log \
-            | grep -E -A6 "^[[:space:]]+FAIL \[|^[[:space:]]+Summary|panicked at|^error: " \
+            | grep -E -A6 "^[[:space:]]+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK) \[|^[[:space:]]+Summary|panicked at|^error: " \
             | grep -v -E "left: |right: " > failed.log || true
           n=0
           while IFS= read -r line; do
             n=$((n + 1))
-            [ "$n" -gt 20 ] && break
+            [ "$n" -gt 40 ] && break
             echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
       - name: Upload nextest log

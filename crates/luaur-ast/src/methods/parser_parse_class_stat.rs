@@ -19,7 +19,12 @@ use luaur_common::records::dense_hash_set::DenseHashSet;
 use luaur_common::records::variant::Variant2;
 use luaur_common::FFlag;
 
+// Mirrors `kAllowedMetamethods` (Ast/src/Parser.cpp:1565). `__init` is the
+// constructor and is the one entry that is not a metamethod; leaving it out
+// rejects every `function __init(self, ...)` constructor in a class, which
+// upstream 0.746 accepts.
 const ALLOWED_METAMETHODS: &[&str] = &[
+    "__init",
     "__call",
     "__concat",
     "__unm",

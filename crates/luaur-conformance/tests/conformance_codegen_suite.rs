@@ -380,7 +380,7 @@ const FIXTURE_NAMES: &[&str] = &[
     "utf8",
     "vararg",
     "vector",
-    "vector_library"
+    "vector_library",
 ];
 
 /// Guard against the fixture list and the fixture directory drifting apart:

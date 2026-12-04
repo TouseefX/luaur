@@ -218,7 +218,16 @@ jobs:
         shell: bash
         run: |
           echo "===== GC PROBE BEGIN ====="
-          grep -a -o 'PROBE|[^"]*' nextest.log || echo "(no probe output)"
+          echo "--- full prefix (loadstring-wrapped) ---"
+          LUAUR_GC_LOOP=1 LUAU_CONFORMANCE_SOURCE_DIR=crates/luaur-conformance/conformance \
+            ./target/debug/deps/$(ls target/debug/deps | grep -E '^luaur_conformance-[0-9a-f]+$' | head -1) \
+            --exact tests::conformance_gc::conformance_gc --nocapture 2>&1 | grep -a 'LOOP\|PROBE\|error' | head -20 || true
+          echo "--- per-block variants ---"
+          for v in A_bare B_gcinfo C_weak D_shrinktab E_strthread; do
+            LUAUR_GC_PROBE=1 PROBE_FILE=zz_$v.luau LUAU_CONFORMANCE_SOURCE_DIR=crates/luaur-conformance/conformance \
+              ./target/debug/deps/$(ls target/debug/deps | grep -E '^luaur_conformance-[0-9a-f]+$' | head -1) \
+              --exact tests::conformance_gc::conformance_gc --nocapture 2>&1 | grep -a 'PROBE ' | head -2 || true
+          done
           echo "===== GC PROBE END ====="
 
       - name: Upload nextest log

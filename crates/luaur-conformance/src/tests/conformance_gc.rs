@@ -43,8 +43,19 @@ fn conformance_gc() {
     let initial_lua_state = unsafe { lua_newstate(Some(blockable_realloc), core::ptr::null_mut()) };
 
     runConformance(
-        if std::env::var("LUAUR_GC_PROBE").is_ok() {
-            c"zz_probe.luau".as_ptr()
+        if std::env::var("LUAUR_GC_LOOP").is_ok() {
+            c"zz_loop.luau".as_ptr()
+        } else if std::env::var("LUAUR_GC_PROBE").is_ok() {
+            // TEMPORARY: PROBE_FILE picks one of the zz_* variants.
+            use std::sync::OnceLock;
+            static FILE: OnceLock<std::ffi::CString> = OnceLock::new();
+            let f = FILE.get_or_init(|| {
+                std::ffi::CString::new(
+                    std::env::var("PROBE_FILE").unwrap_or_else(|_| "zz_A_bare.luau".to_owned()),
+                )
+                .unwrap()
+            });
+            f.as_ptr()
         } else {
             c"gc.luau".as_ptr()
         },

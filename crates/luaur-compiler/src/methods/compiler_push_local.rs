@@ -28,14 +28,6 @@ impl Compiler {
 
         self.local_stack.push(local);
         self.active_locals += 1;
-        if std::env::var_os("LUAU_TRACE_LOCALS").is_some() {
-            eprintln!(
-                "PUSH {:?} active={} stack={}",
-                unsafe { core::ffi::CStr::from_ptr((*local).name.value) },
-                self.active_locals,
-                self.local_stack.len()
-            );
-        }
 
         let debugpc = unsafe { (*self.bytecode).get_debug_pc() };
         let l = self.locals.get_or_insert(local);

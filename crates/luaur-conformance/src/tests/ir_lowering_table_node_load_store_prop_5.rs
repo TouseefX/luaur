@@ -58,6 +58,7 @@ end
         fixture.get_codegen_assembly(source.as_ptr(), false, 1, 2, true)
     );
     let expected = r#"; function test($arg0, $arg1) line 2
+; function test($arg0, $arg1) line 2
 bb_0:
   CHECK_TAG R0, ttable, exit(entry)
   CHECK_TAG R1, tvector, exit(entry)
@@ -94,22 +95,17 @@ bb_linear_34:
   %289 = CEIL_VEC %283
   %292 = SUB_VEC %283, %286
   %293 = TAG_VECTOR %292
-  STORE_TVALUE R4, %293
   %295 = EXTRACT_VEC %286, 0i
   %296 = FLOAT_TO_NUM %295
   STORE_TVALUE R7, %11
   %311 = MOD_NUM %296, %268
-  STORE_DOUBLE R5, %311
-  STORE_TAG R5, tnumber
   %317 = EXTRACT_VEC %289, 0i
   %318 = FLOAT_TO_NUM %317
   STORE_DOUBLE R7, %318
   STORE_TVALUE R8, %11
   %333 = MOD_NUM %318, %268
-  STORE_SPLIT_TVALUE R6, tnumber, %333
   %339 = EXTRACT_VEC %286, 1i
   %340 = FLOAT_TO_NUM %339
-  STORE_TVALUE R10, %260
   %355 = MOD_NUM %340, %269
   STORE_DOUBLE R8, %355
   STORE_TVALUE R9, %11
@@ -117,9 +113,9 @@ bb_linear_34:
   STORE_DOUBLE R7, %371
   %377 = EXTRACT_VEC %289, 1i
   %378 = FLOAT_TO_NUM %377
-  STORE_DOUBLE R10, %378
+  STORE_DOUBLE R9, %378
   %393 = MOD_NUM %378, %269
-  STORE_DOUBLE R9, %393
+  STORE_DOUBLE R8, %393
   %409 = MUL_NUM %393, %268
   STORE_TVALUE R8, %293
   STORE_SPLIT_TVALUE R9, tnumber, %311

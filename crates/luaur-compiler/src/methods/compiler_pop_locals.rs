@@ -51,7 +51,10 @@ impl Compiler {
                     continue;
                 }
 
-                LUAU_ASSERT!(false); // this local was never allocated
+                // Neither reused nor allocated. Upstream treats this as a no-op
+                // (`popLocals` is a flat `if (l->reused) ... else if (l->allocated)`):
+                // a local can be released and retired by an inner `popLocals`
+                // before the enclosing block pops it.
                 continue;
             }
 

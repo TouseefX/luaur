@@ -98,6 +98,11 @@ jobs:
       # Default features: the ~5.6k translated unit tests + conformance + e2e.
       # RUST_MIN_STACK (.cargo/config.toml) and the nextest thread/timeout config
       # (.config/nextest.toml) are picked up automatically on every platform.
+      - name: TEMP gc probe reset
+        # TEMPORARY -- remove with the gc instrumentation commit.
+        shell: bash
+        run: rm -f /tmp/luaur_gc_probe.log
+
       - name: Test workspace (default features)
         # Explicit shell: the failure-reporting step below is bash, and the
         # default shell on the Windows runners is PowerShell.
@@ -208,6 +213,15 @@ jobs:
             [ "$n" -gt 40 ] && break
             echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
+      - name: TEMP gc probe dump
+        # TEMPORARY -- remove with the gc instrumentation commit.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gc-probe-ubuntu
+          path: /tmp/luaur_gc_probe.log
+          if-no-files-found: warn
+
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

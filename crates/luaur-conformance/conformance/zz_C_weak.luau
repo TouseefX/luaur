@@ -99,4 +99,9 @@ assert(next(a) ~= nil)
 collectgarbage()
 -- assert(s==11)
 collectgarbage()
+local _d = {}
+for k,v in pairs(a) do
+  _d[#_d+1] = tostring(type(k)) .. ":" .. tostring(k) .. "=" .. tostring(type(v)) .. ":" .. tostring(v)
+end
+error("DUMP n=" .. tostring(#_d) .. " :: " .. table.concat(_d, " ; "), 0)
 error(string.format("PROBE survivors=%d nextisnil=%s s=%d", (function() local n=0 for k,v in pairs(a) do n=n+1 end return n end)(), tostring(next(a)==nil), s), 0)

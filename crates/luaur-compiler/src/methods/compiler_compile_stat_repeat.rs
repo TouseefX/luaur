@@ -40,6 +40,9 @@ impl Compiler {
             for i in 0..(*body).body.size {
                 let body_stat = unsafe { *(*body).body.data.add(i as usize) };
                 if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
+                    // `old_locals`, unlike the plain block case: the locals declared
+                    // before the `repeat` must stay visible to the `until`
+                    // condition (Compiler.cpp:4143).
                     self.pop_stat_locals(body, body_stat as *mut _, old_locals);
                 }
                 self.compile_stat(body_stat);

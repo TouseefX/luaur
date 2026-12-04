@@ -25,9 +25,11 @@ impl Compiler {
         }
 
         if self.variables.find(&local).map_or(false, |v| v.written) {
-            let l = self.locals.get_or_insert(local);
-            l.captured = true;
-            let (allocated, reg) = (l.allocated, l.reg);
+            let (allocated, reg) = {
+                let l = self.locals.get_or_insert(local);
+                l.captured = true;
+                (l.allocated, l.reg)
+            };
 
             // A captured register's value must survive a closure boundary, so it
             // may not be recycled while the capture is live (`Compiler.cpp:178`).

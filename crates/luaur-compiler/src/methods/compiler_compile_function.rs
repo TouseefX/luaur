@@ -60,12 +60,13 @@ impl Compiler {
             let mut terminates_early = false;
             self.current_function = func;
 
-            let old_locals = self.local_stack.len();
-
             for i in 0..(*stat).body.size {
                 let body_stat = *(*stat).body.data.add(i);
                 if luaur_common::FFlag::LuauCompileReuseLocalRegs.get() {
-                    self.pop_stat_locals(stat, body_stat as *mut _, old_locals);
+                    // `start` is 0, not the argument count: arguments are ordinary
+                    // locals to the release pass, and upstream passes 0u here
+                    // (Compiler.cpp:528).
+                    self.pop_stat_locals(stat, body_stat as *mut _, 0);
                 }
                 self.compile_stat(body_stat);
                 if self.always_terminates(body_stat) {

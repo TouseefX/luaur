@@ -19,7 +19,6 @@ use luaur_ast::records::ast_stat_while::AstStatWhile;
 use luaur_ast::rtti;
 use luaur_common::enums::luau_opcode::LuauOpcode;
 use luaur_common::macros::luau_assert::LUAU_ASSERT;
-use luaur_common::macros::luau_assert::LUAU_ASSERT;
 
 impl Compiler {
     pub fn compile_stat(&mut self, node: *mut AstStat) {

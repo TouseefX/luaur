@@ -1,0 +1,311 @@
+//! The whole conformance suite, run again through the **native code generator**.
+//!
+//! This is the port's analog of upstream's CI matrix
+//! (`.github/workflows/build.yml:51-56`):
+//!
+//! ```text
+//! ./luau-tests -ts=Conformance --codegen
+//! ./luau-tests -ts=Conformance --codegen --fflags=true
+//! ./luau-tests -ts=Conformance --codegen -O2
+//! ./luau-tests -ts=Conformance --codegen -O2 --fflags=true
+//! ```
+//!
+//! `--codegen` sets the process-wide switch that makes `runConformance` call
+//! `luau_codegen_compile` on every chunk before running it
+//! (`Conformance.test.cpp:335`, `:396`). The port has the identical switch --
+//! `run_conformance::CODEGEN` -- but until now only the CLI binary ever set it,
+//! so the interpreter was the only thing CI ever exercised. See
+//! `docs/OPEN_BUGS.md` §1b.
+//!
+//! # Why this is a separate test binary
+//!
+//! `CODEGEN` is a `static mut`. Setting it per-test from inside the existing
+//! `#[test]`s would race the other 53 conformance tests, which nextest runs
+//! concurrently (`test-threads = 6`). Flipping it for the whole process here
+//! instead has two advantages over a per-test flag:
+//!
+//! * it matches upstream exactly -- upstream's `codegen` is a plain `extern
+//!   bool` set once from `main.cpp:557`, not a per-test scoped flag;
+//! * it needs no change to `runConformance`'s signature, so it cannot disturb
+//!   the 54 lazy-generated call sites.
+//!
+//! Cargo gives every `tests/*.rs` file its own binary, so this process is
+//! independent of `conformance_*` and of `codegen_execution`. Within it, the
+//! tests take a mutex only because they share `LUAU_CONFORMANCE_SOURCE_DIR`
+//! and the harness' globals; the `CODEGEN` value itself is stable for the
+//! whole binary.
+//!
+//! # What a failure means
+//!
+//! A fixture that passes interpreted but fails here is a **real JIT
+//! divergence**: the two paths compile the same source and the harness
+//! asserts the same contract for both (`return "OK"`, valid stack via
+//! `lua_c_validate`). That is exactly the oracle §1b says is missing for
+//! closing bug 1.
+
+use luaur_conformance::functions::run_conformance::runConformance;
+use std::ffi::CString;
+use std::path::PathBuf;
+
+/// Fixtures upstream deliberately keeps out of the codegen run, because they
+/// drive the debugger/interrupt machinery rather than executing code:
+/// `TEST_CASE("Debugger")` and `TEST_CASE("InterruptInspection")` in
+/// `Conformance.test.cpp` pass `/* skipCodegen */ true` (`:2475`, `:2528`).
+///
+/// `interrupt.luau` is skipped for the same reason. `debugger.luau` happens to
+/// also pass `skip_codegen = true` from the port's own generated test, so the
+/// two agree.
+const SKIP_CODEGEN: &[&str] = &["debugger", "interrupt"];
+
+/// The 54 fixtures the port's `conformance_*` tests run, in the same order as
+/// upstream's suite. Kept as an explicit list rather than a directory glob so
+/// that adding a fixture is a deliberate act -- a glob would silently change
+/// what this binary covers.
+const FIXTURES: &[&str] = &[
+    "apicalls",
+    "assert",
+    "attrib",
+    "basic",
+    "bitwise",
+    "buffers",
+    "calls",
+    "classes",
+    "clear",
+    "closure",
+    "constructs",
+    "coroutine",
+    "coverage",
+    "cyield",
+    "datetime",
+    "debug",
+    "debugger",
+    "errors",
+    "events",
+    "exceptions",
+    "explicit_type_instantiations",
+    "gc",
+    "ifelseexpr",
+    "integers",
+    "integers_regspill",
+    "interrupt",
+    "iter",
+    "iter_fenv",
+    "literals",
+    "locals",
+    "math",
+    "move",
+    "native",
+    "native_integer_spills",
+    "native_types",
+    "native_userdata",
+    "ndebug_upvalues",
+    "pcall",
+    "pm",
+    "safeenv",
+    "sort",
+    "strconv",
+    "stringinterp",
+    "strings",
+    "tables",
+    "tmerror",
+    "tpack",
+    "types",
+    "udata_direct",
+    "userdata",
+    "utf8",
+    "vararg",
+    "vector",
+    "vector_library",
+];
+
+/// `runConformance` reads the source directory from the environment on every
+/// call, and the harness' other globals are process-wide.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Locate the checked-in fixtures without relying on the working directory.
+/// `runConformance` falls back to a relative path, which breaks when the test
+/// binary is run from anywhere other than the crate root.
+fn source_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("LUAU_CONFORMANCE_SOURCE_DIR") {
+        let path = PathBuf::from(dir);
+        if path.is_dir() {
+            return path;
+        }
+    }
+
+    // `CARGO_MANIFEST_DIR` is `<repo>/crates/luaur-conformance` for both
+    // `cargo test` and nextest.
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let dir = manifest.join("conformance");
+    assert!(
+        dir.is_dir(),
+        "conformance fixture directory not found at {}",
+        dir.display()
+    );
+    dir
+}
+
+/// Run one fixture with the code generator forced `on` (or off).
+///
+/// `skip_codegen` only controls the per-call switch; `CODEGEN` is the
+/// process-wide one this binary sets once.
+fn run_fixture(name: &str, codegen: bool) {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+
+    // Set once per call so a panic cannot leave the process in the other mode
+    // for the next test. Cheap: it is a single store.
+    unsafe {
+        luaur_conformance::functions::run_conformance::CODEGEN = codegen;
+    }
+
+    let dir = source_dir();
+    std::env::set_var("LUAU_CONFORMANCE_SOURCE_DIR", &dir);
+
+    let file = format!("{name}.luau");
+    let cname = CString::new(file.clone()).expect("fixture name contains nul");
+
+    // `skip_codegen = false`: codegen is decided by `CODEGEN`, exactly as
+    // upstream's `--codegen` works.
+    unsafe {
+        runConformance(
+            cname.as_ptr(),
+            None,
+            None,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            false,
+            core::ptr::null_mut(),
+        );
+    }
+}
+
+/// The whole point of this binary is that codegen actually runs. If it is
+/// unsupported on this host, every fixture below would silently pass through
+/// the interpreter and report a green result that means nothing -- the same
+/// class of mistake §1b was. Fail loudly instead, and let the one test that
+/// documents the situation be the exception.
+#[test]
+fn codegen_is_supported_on_this_target() {
+    let supported = luaur_code_gen::functions::luau_codegen_supported::luau_codegen_supported();
+    assert_ne!(
+        supported, 0,
+        "native codegen is unsupported on this target, so this suite cannot exercise the JIT"
+    );
+}
+
+/// One `#[test]` per fixture, so a divergence names the fixture in the CI
+/// annotation instead of failing an opaque loop.
+macro_rules! conformance_codegen_suite {
+    ($($fixture:ident),* $(,)?) => {
+        $(
+            #[test]
+            fn $fixture() {
+                let name = stringify!($fixture);
+                if SKIP_CODEGEN.contains(&name) {
+                    // Upstream skips these under `--codegen` too.
+                    eprintln!("{name}: skipped under codegen, as upstream does");
+                    return;
+                }
+                // Guard against a vacuous pass: `runConformance` silently runs
+                // the interpreter when codegen is unsupported.
+                assert_ne!(
+                    luaur_code_gen::functions::luau_codegen_supported::luau_codegen_supported(),
+                    0,
+                    "{name}: codegen unsupported on this target, so the JIT was not exercised"
+                );
+                run_fixture(name, true);
+            }
+        )*
+    };
+}
+
+conformance_codegen_suite!(
+    apicalls,
+    assert,
+    attrib,
+    basic,
+    bitwise,
+    buffers,
+    calls,
+    classes,
+    clear,
+    closure,
+    constructs,
+    coroutine,
+    coverage,
+    cyield,
+    datetime,
+    debug,
+    debugger,
+    errors,
+    events,
+    exceptions,
+    explicit_type_instantiations,
+    gc,
+    ifelseexpr,
+    integers,
+    integers_regspill,
+    interrupt,
+    iter,
+    iter_fenv,
+    literals,
+    locals,
+    math,
+    move,
+    native,
+    native_integer_spills,
+    native_types,
+    native_userdata,
+    ndebug_upvalues,
+    pcall,
+    pm,
+    safeenv,
+    sort,
+    strconv,
+    stringinterp,
+    strings,
+    tables,
+    tmerror,
+    tpack,
+    types,
+    udata_direct,
+    userdata,
+    utf8,
+    vararg,
+    vector,
+    vector_library,
+);
+
+/// Guard against the fixture list and the fixture directory drifting apart:
+/// a renamed fixture would otherwise silently stop being covered.
+#[test]
+fn fixture_list_matches_directory() {
+    let dir = source_dir();
+    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+        .expect("read fixture directory")
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let path = e.path();
+            if path.extension()? != "luau" {
+                return None;
+            }
+            Some(path.file_stem()?.to_string_lossy().into_owned())
+        })
+        .collect();
+    on_disk.sort();
+
+    let mut listed: Vec<String> = FIXTURES.iter().map(|s| (*s).to_string()).collect();
+    listed.sort();
+
+    let missing_from_list: Vec<&String> = on_disk.iter().filter(|f| !listed.contains(f)).collect();
+    let missing_from_disk: Vec<&String> = listed.iter().filter(|f| !on_disk.contains(f)).collect();
+
+    assert!(
+        missing_from_list.is_empty(),
+        "fixtures on disk but not in FIXTURES (add them so they get codegen coverage): {missing_from_list:?}"
+    );
+    assert!(
+        missing_from_disk.is_empty(),
+        "fixtures in FIXTURES but not on disk (renamed or deleted?): {missing_from_disk:?}"
+    );
+}

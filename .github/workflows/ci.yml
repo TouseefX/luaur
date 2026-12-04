@@ -54,22 +54,21 @@ jobs:
       # even though nextest only compiles test targets.
       - id: build
         name: Build workspace
-        run: cargo build --workspace --locked
+        # `--message-format=short` keeps the log skimmable: without it the few
+        # errors are buried under thousands of warnings from the other crates.
+        run: |
+          set -o pipefail
+          cargo build --workspace --locked --message-format=short 2>&1 | tee build.log
 
-      # Emit each rustc error as an annotation. The raw job log interleaves
-      # thousands of warnings from the other crates, which makes the errors hard
-      # to locate when reading the log in chunks.
+      # Mirror each rustc error into an annotation, which is readable without
+      # paging through the raw log.
       - name: Report build errors
-        if: steps.build.outcome == 'failure'
+        if: always()
         continue-on-error: true
         run: |
-          set +e
-          cargo build --workspace --locked --message-format=short 2>&1 \
-            | grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: error' \
-            | head -20 \
-            | while IFS= read -r line; do
-                echo "::error title=rustc::$line"
-              done
+          test -f build.log || exit 0
+          grep -E '^[^ ]+\.rs:[0-9]+:[0-9]+: error' build.log | head -20 | \
+            while IFS= read -r line; do echo "::error title=rustc::$line"; done
           exit 0
 
       # `cargo install` from crates.io does not include this repository's

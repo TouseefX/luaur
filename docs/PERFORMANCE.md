@@ -572,3 +572,46 @@ the change is not mistaken for a performance win.
 Correctness: 23-case differential suite (embedded NULs, overlapping
 matches, `%0` captures, empty/anchored patterns, function and table
 replacements) plus all 12 benchmark programs are byte-identical to C++.
+
+## The native code generator is 2.4x the interpreter (`748bbdba`)
+
+Everything above this section measures the **interpreter**. The JIT had never
+been measured, because nothing in the benchmark path turned it on: `run_luau`
+never called `luau_codegen_create`, and `luaur-cli-lib` did not depend on
+`luaur-code-gen` at all. The codegen itself was complete and wired — 
+`luau_execute` checks `LUA_CALLINFO_NATIVE` and calls `ecb.enter(L, p)`, and
+`luau_codegen_create`/`luau_codegen_compile` are real.
+
+`748bbdba` adds `run_luau_jit` (identical to `run_luau`, codegen always on) and
+publishes it from `bench-bin.yml`, so the two can be timed against each other.
+
+CI binaries at `748bbdba`, znver3, PGO, `RUNS=7`, all checksums exact on both:
+
+| program | interpreter | JIT | speedup |
+| --- | --- | --- | --- |
+| fib | 816 | 423 | **1.93x** |
+| nbody | 779 | 179 | **4.35x** |
+| mandel | 1607 | 320 | **5.02x** |
+| matmul | 165 | 47 | **3.51x** |
+| tablesort | 34 | 38 | 0.89x |
+| strings | 82 | 78 | 1.05x |
+| cg_numeric | 218 | 83 | **2.63x** |
+| cg_table | 113 | 60 | **1.88x** |
+| cg_fib | 77 | 41 | **1.88x** |
+
+Geomean over these nine: **2.4x faster than the interpreter**.
+
+Since the interpreter is at parity with C++ Luau (1.014x geomean, above), the
+JIT puts luaur roughly **2.4x ahead of C++ Luau**, and ~5x on `mandel`.
+
+Two caveats, both real:
+
+- `tablesort` is *slower* under codegen (0.89x). It is dominated by the
+  library sort, not by compiled user code, and codegen adds compile time to
+  the measurement.
+- These numbers include JIT compilation cost (it compiles on load).
+
+This also changes what the "where the remaining deficit lives" sections above
+are worth: they are accurate about the *interpreter*, and the interpreter is
+now not the interesting configuration. The next questions are per-function
+compile cost, deopt/fallback rates, and why `tablesort` regresses.

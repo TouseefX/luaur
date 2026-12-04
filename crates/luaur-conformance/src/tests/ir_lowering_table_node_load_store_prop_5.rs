@@ -57,7 +57,8 @@ end
         "\n{}",
         fixture.get_codegen_assembly(source.as_ptr(), false, 1, 2, true)
     );
-    let expected = r#"; function test($arg0, $arg1) line 2
+    let expected = r#"
+; function test($arg0, $arg1) line 2
 ; function test($arg0, $arg1) line 2
 bb_0:
   CHECK_TAG R0, ttable, exit(entry)

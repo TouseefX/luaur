@@ -153,48 +153,58 @@ did, in one step. Use that first next time a lowering disagrees.
 * `output_binary` is `false` in the port's harness vs `true` upstream. No
   observable difference found; still worth aligning.
 
-## 4. Compiler: locals limit counts every local ever declared, not live ones
+## 4. Compiler: the chunk scope is never popped, so top-level locals count forever
 
-Found while measuring JIT compile cost. **Live parity bug, not a perf issue.**
-
-Luau's limit is 200 *live* locals per function. Upstream gates it on
-`activeLocals`, which it increments in `pushLocal` and decrements in
-`releaseLocal`/`popLocals` — so a scope that declares and drops locals in
-sequence is unlimited. There is an upstream test for this,
-`NoLimitOnReusedLocals`, behind `LuauCompileReuseLocalRegs` +
-`LuauCompileReuseLowersLimit`.
-
-The port has neither flag. `Compiler::push_local` gates on
-`self.local_stack.len()`, which only returns to its old size when a scope is
-*popped*. So the two differ whenever locals are released without popping —
-notably at the end of a top-level function declaration, whose name is released
-immediately but whose scope stays until the end of the chunk.
-
-Reproduced with the CI binaries at `008ad047`:
+**Live parity bug.** A chunk with roughly 200 top-level `local function`
+declarations fails to compile:
 
 ```
-local function q0() return 0 end
-... x 198 ...
+local function q0() return 0 end   -- x 200
 ```
 
-| | 197 fns | 198 fns | 250 fns | 400 fns |
+| | 197 fns | 198 | 250 | 400 |
 | --- | --- | --- | --- | --- |
 | luaur | ok | ok | **fails** | **fails** |
 | C++ Luau 0.746 | ok | ok | ok | ok |
 
-Also fails: 250 `local function h{i}` declarations inside one function, and
-the exact upstream `NoLimitOnReusedLocals` body (1000 `local foo{i} = ... * i`)
-— upstream compiles it, luaur reports `compilation failed`.
+C++ Luau compiles 1000 sequential `local foo{i} = ...` lines (its test
+`NoLimitOnReusedLocals`). Detailed reproducer and the CI evidence are below.
 
-**This matters well beyond the compiler.** It means a ~200-declaration Luau
-module does not compile at all on luaur, and real Roblox modules are larger
-than that. It also *silently corrupted the JIT cost measurements*: luaur's
-"compile cost doesn't grow with function count" result was measuring files
-that had failed to compile.
+### Root cause
 
-A correct fix is to port `activeLocals` (increment in `push_local`, decrement
-in `pop_locals`, and at the points upstream calls `releaseLocal`) and gate the
-limit on it. Care needs to go into the release points that are not scope
-exports; upstream's `releaseLocal` is only reachable with
-`LuauCompileReuseLocalRegs`, so the two flags probably have to be ported
-together.
+Luau's limit is 200 live locals per function. Upstream enforces it in
+`pushLocal` against `activeLocals`, which it decrements in `releaseLocal` and
+in the `else` branch of `popLocals`. The port matches upstream's `popLocals`
+`else` branch exactly, and `push_local`/`pop_locals` are the only two places
+it allocates and releases — so a counter there would be perfectly balanced
+and would change nothing.
+
+The actual divergence is scope lifetime. A `local function` name local is
+pushed in `compileStat` and released when the enclosing block is popped. The
+port never pops the **chunk's** top-level block, so every top-level name
+local stays live for the whole chunk. Upstream's effective limit with default
+flags is `localStack.size() >= 200`, which is the same rule — but its stack
+keeps shrinking as blocks are popped, and the port's does not.
+
+A first attempt at this fix ("gate on `activeLocals`") was **wrong** and has
+been reverted: with only `push_local`/`pop_locals` to bump it, the counter
+tracks `local_stack.len()` exactly, so `f200` still failed.
+
+### What a correct fix needs
+
+Port `closeLocals`/`popLocals` at the chunk boundary so the top-level block's
+locals are released, matching upstream. Upstream gates the per-statement
+release (`popStatLocals`, via `LuauCompileReuseLocalRegs`) behind a fast flag
+whose default could not be confirmed from source: it is declared
+`LUAU_FASTFLAGVARIABLE` (default false), yet the reference binary compiles
+1000+ sequential locals — so the flag's runtime value, or a second release
+path, needs pinning down against a build with assertions enabled before
+porting. That is the first step, not the edit.
+
+### Fixed along the way (independent of the above)
+
+`luau_compile` caught the `CompileError` panic payload and replaced it with
+":0: compilation failed", discarding the real message. That is why this
+divergence was invisible: every failure looked identical. It now reports the
+underlying location and message (`CompileError::message()`).
+

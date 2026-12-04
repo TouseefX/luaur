@@ -574,6 +574,7 @@ pub mod compiler_no_type_functions_in_bytecode;
 pub mod compiler_numeric_loop_type_revk;
 pub mod compiler_optimization_level;
 pub mod compiler_out_of_locals;
+pub mod compiler_reuse_local_regs;
 pub mod compiler_out_of_registers;
 pub mod compiler_out_of_upvalues;
 pub mod compiler_preserve_neg_zero;

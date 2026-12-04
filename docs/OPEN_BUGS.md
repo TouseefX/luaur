@@ -75,14 +75,55 @@ line was an unrelated pre-existing failure. It still needs re-verifying once
 bug 3 is fixed, and it is still worth pinning down what upstream's release
 build actually computes rather than assuming a two's-complement wrap.
 
-**What a correct fix needs.** Decide, against upstream semantics, what
+**Where it stands now.** `wrapping_mul` did land, in
+`const_prop_state_get_combined_array_load_offset_op.rs`, with a comment
+matching the reference release build's two's-complement wrap. `CODEGEN_ASSERT`
+is gated on `LUAU_ASSERTENABLED` (debug-only), exactly like upstream's
+`#if defined(LUAU_ASSERTENABLED)` form, so the panic is gone from CI's debug
+run and the arithmetic agrees with the reference. What is still missing is
+*execution*: nothing runs `attrib.luau` through the JIT, so "the sentinel no
+longer panics" is the only thing demonstrated — see bug 1b.
+
+**What a full fix needs.** Decide, against upstream semantics, what
 `forwardTableStoreToLoad`/`invalidateTableStoreLocation` should do when
 `writeOffsetOp.kind() == None` (upstream only reaches there with a constant
 because of an invariant the port does not yet maintain), and make the
 `GET_SLOT_NODE_ADDR`/`GET_ARR_ADDR` cache bookkeeping consistent with it.
+That requires the codegen-on conformance pass from bug 1b as the oracle.
 This wants a runnable C++ oracle with assertions enabled
 (`make config=debug` + `--codegen`) to compare IR dumps, which the reference
 build here does not provide.
+
+## 1b. The JIT is never exercised by the conformance suite
+
+Found while re-checking bug 1. Upstream's `luau-tests` takes a `--codegen`
+flag (`tests/main.cpp:557`) that makes `runConformance` compile every
+conformance script to native code and execute it (`Conformance.test.cpp:335`,
+`:396`); the reference oracle for the JIT is therefore "the whole conformance
+suite, run twice — once interpreted, once compiled".
+
+The port has the same switch (`run_conformance.rs:47` `pub static mut CODEGEN`)
+and the same call sites, but **only `main.rs` ever sets it**. Every
+`#[test]`-shaped conformance test leaves it `false`, so CI exercises the
+interpreter and never the JIT. That is why bug 1 (an `INT_MAX` sentinel in
+const-prop) could only ever surface in a hand-written throwaway test: the
+codegen path is not on any CI path for the conformance suite.
+
+Consequences:
+
+- JIT correctness for arbitrary Lua is unmeasured; the only JIT evidence is
+  the benchmark suite, which is twelve programs and checks output equality.
+- `jit_inliner.luau` and `promotion.luau` — fixtures whose entire purpose is
+  to exercise codegen — are among the five 0.746 fixtures the port does not
+  carry, precisely because they need a codegen-capable harness to mean
+  anything.
+
+Making `CODEGEN` a per-test opt-in is not enough on its own: it is a
+`static mut`, and the suite runs multi-threaded (`test-threads = 6` in
+`.config/nextest.toml`), so a test that flips it races every other test. A
+correct fix threads the flag through `runConformance` as a parameter (it
+already has the `skip_codegen` slot) or runs the codegen pass in a separate
+process/nextest group.
 
 ## 2. `conformance_attrib` hangs in release builds
 
@@ -153,10 +194,10 @@ did, in one step. Use that first next time a lowering disagrees.
 * `output_binary` is `false` in the port's harness vs `true` upstream. No
   observable difference found; still worth aligning.
 
-## 4. Compiler: no register reuse, so dead locals keep counting toward the 200 limit
+## 4. Compiler: no register reuse, so dead locals keep counting toward the 200 limit — FIXED
 
-**Live parity bug.** The port rejects any function with 200 simultaneously
-*pushed* locals; C++ Luau rejects only 200 simultaneously *live* ones, because
+**Was a live parity bug; fixed — see Resolution below.** The port used to
+reject any function with 200 simultaneously *pushed* locals; C++ Luau rejects only 200 simultaneously *live* ones, because
 it releases each local as soon as its last use is behind the current
 statement. So a chunk of 200+ short-lived locals fails here and compiles
 upstream:
@@ -270,6 +311,23 @@ and roundtrip tests — not a slice of it at the end of a green branch.
 
 The reverted attempt was a counter with no `releaseLocal` behind it, i.e. (a)
 minus the only piece that makes it mean anything.
+
+### Resolution
+
+Landed as `1ec1e87a` ("port LuauCompileReuseLocalRegs so the 200-local limit
+counts live locals"), with the type-info snapshots re-baselined in `ca3e89b8`.
+Both halves described above are in the tree: the limit accounting
+(`active_locals` + `release_local` + `pop_stat_locals`) and the register
+reuse (`try_reuse_local_reg` + `free_local_regs` in `pop_locals` /
+`pop_stat_locals`). Both flags are on by default, matching the reference
+binary's `setLuauFlagsDefault()`.
+
+Coverage is split across two tests, one per side of the limit:
+
+| test | program | expected |
+| --- | --- | --- |
+| `compiler_out_of_locals` | 200 locals that stay live | rejected |
+| `compiler_reuse_local_regs` | 400 locals dead after their statement | **accepted** |
 
 ### Fixed along the way (independent of the above)
 

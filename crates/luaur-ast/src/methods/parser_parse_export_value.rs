@@ -231,7 +231,9 @@ impl Parser {
                         *start,
                         exprs,
                         stats,
-                        format_args!("Incomplete statement: expected a class definition after 'open'"),
+                        format_args!(
+                            "Incomplete statement: expected a class definition after 'open'"
+                        ),
                     ) as *mut AstStat;
                 }
                 self.next_lexeme(); // consume `class`

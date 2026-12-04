@@ -172,7 +172,9 @@ impl Parser {
                         unsafe { (*expr).base.location },
                         exprs,
                         stats,
-                        format_args!("Incomplete statement: expected a class definition after 'open'"),
+                        format_args!(
+                            "Incomplete statement: expected a class definition after 'open'"
+                        ),
                     ) as *mut AstStat;
                 }
 

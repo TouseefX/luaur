@@ -45,6 +45,16 @@ impl Compiler {
             }
         }
 
+        let popped = self.local_stack.len() - start;
         self.local_stack.resize(start, core::ptr::null_mut());
+        if std::env::var_os("LUAU_TRACE_LOCALS").is_some() {
+            eprintln!(
+                "POP start={} n={} active={} stack={}",
+                start,
+                popped,
+                self.active_locals,
+                self.local_stack.len()
+            );
+        }
     }
 }

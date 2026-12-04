@@ -237,60 +237,58 @@ correct fix threads the flag through `runConformance` as a parameter (it
 already has the `skip_codegen` slot) or runs the codegen pass in a separate
 process/nextest group.
 
-## 1b-i. `LuauCodegenFreeBlocks` is port-invented and cannot be removed piecemeal
+## 1b-i. `LuauCodegenFreeBlocks` is port-invented: a dead-code branch and a live one
 
-Found by the new codegen suite's first run. This is a **blocked** item, recorded
-so it is not re-attempted blind — an earlier attempt is in `547f2e73` and was
-reverted in `378c3f3f`.
+Found by the new codegen suite's first run. **The first write-up of this section
+had the two branches backwards**; what follows is the corrected reading, kept
+partly because getting it wrong is the instructive part.
 
-`FFlag::LuauCodegenFreeBlocks` **does not exist in Luau 0.699 or 0.746** (checked
-against both tags). It is entirely port-invented, and unlike `LuauCallFeedback`
-(§1a-bis) it is not inert: it guards **both sides** of the code-allocation
-lifecycle, across ~14 sites in `luaur-code-gen` plus 13 unit tests that set it.
+`FFlag::LuauCodegenFreeBlocks` **does not exist in Luau 0.699 or 0.746.** The
+port invented it, and it selects between two parallel implementations of the
+code-allocation lifecycle:
 
-The first symptom was:
+| | flag **off** (default) | flag **on** |
+| --- | --- | --- |
+| `CodeAllocator` | `allocate_deprecated` | `allocate` |
+| tracking | no `live_allocations`, no `CodeAllocationData` | full tracking |
+| `NativeModule` ctor | `..._u8_vector_...` (`code_allocation_data: default()`) | `..._code_allocation_data_...` |
+| `getModuleBaseAddress` | `module_base_address_deprecated` | `code_allocation_data.code_start` |
+| teardown | never `deallocate`d | `deallocate`d on last release |
+
+So the **deprecated** path is the *live* one under default flags, and the
+tracked path is the one reached only when something sets the flag — which is
+what `set_all_flags(true)` (upstream's `--codegen --fflags=true`) does, and
+what the codegen suite does to mirror it.
+
+The first symptom, on that path:
 
 ```
 LUAU_ASSERT failed: self.live_allocations == 0
   (code_allocator_code_allocator_code_allocator_alt_c.rs:23)
 ```
 
-...because `shared_code_allocator_erase_native_module_if_unreferenced.rs`
-only calls `deallocate` when the flag is on, while *also* only asserting
-`live_allocations == 0` when it is on. With the flag off, the leak and the
-assert cancel out. `set_all_flags(true)` — which the codegen suite runs to
-mirror upstream's `--codegen --fflags=true` — turns the assert on while the
-deallocate stays gated, splitting them.
+The port gated **both** `deallocate` and that assert on the flag. With it off
+neither runs, so the leak and the assert cancel. Turn the flag on and the
+tracked path has to be correct on its own.
 
-**Why it cannot be fixed by deleting the gates** (what `547f2e73` tried, and
-what the suite then caught): with the gates gone, the teardown path
-unconditionally demands code-allocation data from modules that never had any.
-`native_module_get_code_allocation_data` asserts the flag exactly because the
-port has **two** `NativeModule` constructors and one of them
-(`..._optional_module_id_u8_vector_native_proto_exec_data_ptr`) builds a module
-from a bare `module_base_address` with `code_allocation_data: default()`. The
-unit tests `shared_code_allocator_anonymous_module_lifetime` and
-`shared_code_allocator_native_proto_refcounting` exercise exactly that path, so
-removing the gate breaks them.
+**Why deleting the flag is not a patch** (attempted in `547f2e73`, reverted in
+`378c3f3f`): with every gate removed, teardown unconditionally demands
+`CodeAllocationData` from modules built by the deprecated constructor, which
+have none. That is a real ownership-model change:
 
-Upstream has **one** constructor, which always takes
-`CodeAllocationData` (`SharedCodeAllocator.cpp:44`), and
-`getCodeAllocationData` is a plain accessor (`:121-124`). So the faithful
-change is not "delete the flag": it is
+1. collapse the two `NativeModule` constructors into upstream's one, which
+   always takes `CodeAllocationData` (`SharedCodeAllocator.cpp:44`);
+2. route `insert_anonymous_native_module` / `get_or_insert_native_module`
+   through `allocate` unconditionally;
+3. delete every `LuauCodegenFreeBlocks` reference (14 sites) and the 13 unit
+   tests' `ScopedFastFlag` lines.
 
-1. collapse the port's two `NativeModule` constructors into upstream's one,
-2. give every insert path real `CodeAllocationData`,
-3. then delete every `LuauCodegenFreeBlocks` reference and its 13 test
-   `ScopedFastFlag` lines.
+`getCodeAllocationData` (`:121-124`) and `getModuleBaseAddress` (`:116-119`)
+are plain accessors upstream, with no flag and no assert.
 
-That is a refactor of the allocator's ownership model, not a bug fix. **Blocked
-on:** an owner decision about whether to do that refactor, and a machine that
-can run the code allocator unit tests in a loop — the failure mode is a
-refcount/leak interaction, so it wants more than one CI cycle.
-
-Severity: **not** a correctness or leak bug in the default configuration (the
-two gates cancel). It only bites when the flag is set independently, which is
-what the new codegen suite does.
+Severity: **not** a default-configuration leak — the deprecated path never calls
+`deallocate` at all. It bites only when the flag is set independently, which is
+precisely what a codegen run does.
 
 ## 1c. Experimental-feature coverage: what is flag-gated and unported
 

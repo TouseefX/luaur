@@ -57,7 +57,6 @@ pub fn set_all_flags(value: bool) {
     FFlag::LuauCodegenExtraTableOpts.set(value);
     FFlag::LuauCodegenFixBufferLenCheck.set(value);
     FFlag::LuauCodegenForwardRematerialize.set(value);
-    FFlag::LuauCodegenFreeBlocks.set(value);
     FFlag::LuauCodegenInteger2.set(value);
     FFlag::LuauCodegenIntegerArg3Fix.set(value);
     FFlag::LuauCodegenIntegerFastcall2k.set(value);
@@ -266,7 +265,6 @@ pub mod FFlag {
     // CodeGen/src/IrValueLocationTracking.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCodegenForwardRematerialize);
     // CodeGen/src/CodeAllocator.cpp
-    crate::LUAU_FASTFLAGVARIABLE!(LuauCodegenFreeBlocks);
     // CodeGen/src/CodeGen.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCodegenInteger2);
     // CodeGen/src/IrTranslateBuiltins.cpp

@@ -37,61 +37,27 @@ impl SharedCodeAllocator {
         }
 
         unsafe {
-            if FFlag::LuauCodegenFreeBlocks.get() {
-                let result = (*self.code_allocator).allocate(data, data_size, code, code_size);
+            let result = (*self.code_allocator).allocate(data, data_size, code, code_size);
 
-                if result.start.is_null() {
-                    return (NativeModuleRef::default(), false);
-                }
-
-                let native_module_ptr =
-                    crate::records::native_module::native_module_shared_with_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
-                        self as *mut SharedCodeAllocator,
-                        &Some(*module_id),
-                        result,
-                        native_protos,
-                    );
-                self.identified_modules.insert(*module_id, unsafe {
-                    Box::from_raw(native_module_ptr as *mut NativeModule)
-                });
-
-                (
-                    NativeModuleRef::native_module_ref_native_module(native_module_ptr),
-                    true,
-                )
-            } else {
-                let mut native_data = core::ptr::null_mut();
-                let mut native_data_size = 0;
-                let mut code_start = core::ptr::null_mut();
-
-                if !(*self.code_allocator).allocate_deprecated(
-                    data,
-                    data_size,
-                    code,
-                    code_size,
-                    &mut native_data,
-                    &mut native_data_size,
-                    &mut code_start,
-                ) {
-                    return (NativeModuleRef::default(), false);
-                }
-
-                let native_module_ptr =
-                    crate::records::native_module::native_module_shared_with_optional_module_id_u8_vector_native_proto_exec_data_ptr(
-                        self as *mut SharedCodeAllocator,
-                        &Some(*module_id),
-                        code_start,
-                        native_protos,
-                    );
-                self.identified_modules.insert(*module_id, unsafe {
-                    Box::from_raw(native_module_ptr as *mut NativeModule)
-                });
-
-                (
-                    NativeModuleRef::native_module_ref_native_module(native_module_ptr),
-                    true,
-                )
+            if result.start.is_null() {
+                return (NativeModuleRef::default(), false);
             }
+
+            let native_module_ptr =
+                NativeModule::boxed_with_code_allocation_data(
+                    self as *mut SharedCodeAllocator,
+                    &Some(*module_id),
+                    result,
+                    native_protos,
+                );
+            self.identified_modules.insert(*module_id, unsafe {
+                Box::from_raw(native_module_ptr as *mut NativeModule)
+            });
+
+            (
+                NativeModuleRef::native_module_ref_native_module(native_module_ptr),
+                true,
+            )
         }
     }
 

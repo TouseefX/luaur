@@ -31,7 +31,6 @@ fn code_allocator_code_allocation_failure() {
     use luaur_code_gen::records::code_allocator::CodeAllocator;
     use luaur_common::FFlag;
 
-    let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
 
     let block_size = 3000;
     let max_total_size = 7000;

@@ -1,9 +1,9 @@
+use crate::records::native_module::NativeModule;
 use crate::records::native_module_ref::NativeModuleRef;
 use crate::records::shared_code_allocator::SharedCodeAllocator;
 use crate::type_aliases::native_proto_exec_data_ptr::NativeProtoExecDataPtr;
 use alloc::vec::Vec;
 use core::sync::atomic::Ordering;
-use luaur_common::FFlag;
 
 impl SharedCodeAllocator {
     pub fn shared_code_allocator_insert_anonymous_native_module(
@@ -15,43 +15,23 @@ impl SharedCodeAllocator {
         code_size: usize,
     ) -> NativeModuleRef {
         unsafe {
-            let native_module_ptr = if FFlag::LuauCodegenFreeBlocks.get() {
-                let result = (*self.code_allocator).allocate(data, data_size, code, code_size);
+            // SharedCodeAllocator.cpp: insertAnonymousNativeModule always goes
+            // through allocate(). The port used to fork on a port-invented
+            // `LuauCodegenFreeBlocks` flag, with an `allocate_deprecated`
+            // branch that produced no CodeAllocationData and therefore no
+            // deallocation on teardown. See docs/OPEN_BUGS.md 1b-i.
+            let result = (*self.code_allocator).allocate(data, data_size, code, code_size);
 
-                if result.start.is_null() {
-                    return NativeModuleRef::default();
-                }
+            if result.start.is_null() {
+                return NativeModuleRef::default();
+            }
 
-                crate::records::native_module::native_module_shared_with_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
-                    self as *mut SharedCodeAllocator,
-                    &None,
-                    result,
-                    native_protos,
-                )
-            } else {
-                let mut native_data = core::ptr::null_mut();
-                let mut native_data_size = 0;
-                let mut code_start = core::ptr::null_mut();
-
-                if !(*self.code_allocator).allocate_deprecated(
-                    data,
-                    data_size,
-                    code,
-                    code_size,
-                    &mut native_data,
-                    &mut native_data_size,
-                    &mut code_start,
-                ) {
-                    return NativeModuleRef::default();
-                }
-
-                crate::records::native_module::native_module_shared_with_optional_module_id_u8_vector_native_proto_exec_data_ptr(
-                    self as *mut SharedCodeAllocator,
-                    &None,
-                    code_start,
-                    native_protos,
-                )
-            };
+            let native_module_ptr = NativeModule::boxed_with_code_allocation_data(
+                self as *mut SharedCodeAllocator,
+                &None,
+                result,
+                native_protos,
+            );
 
             self.anonymous_module_count.fetch_add(1, Ordering::Relaxed);
 

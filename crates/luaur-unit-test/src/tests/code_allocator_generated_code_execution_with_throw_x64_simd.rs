@@ -69,7 +69,6 @@ fn code_allocator_generated_code_execution_with_throw_x64_simd() {
         #[cfg(windows)]
         use luaur_code_gen::records::unwind_builder_win::UnwindBuilderWin;
 
-        let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
 
         if !is_supported() {
             return;

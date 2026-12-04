@@ -63,7 +63,6 @@ fn code_allocator_generated_code_execution_multiple_functions_with_throw_x64() {
         #[cfg(windows)]
         use luaur_code_gen::records::unwind_builder_win::UnwindBuilderWin;
 
-        let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
 
         if !is_supported() {
             return;

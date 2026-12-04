@@ -38,7 +38,6 @@ fn code_allocator_code_allocation_with_unwind_callbacks() {
 
     const K_CODE_ALIGNMENT: usize = 32;
 
-    let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
     let _protect_data = ScopedFastFlag::new(&FFlag::LuauCodegenProtectData, false);
 
     let mut info = Info {

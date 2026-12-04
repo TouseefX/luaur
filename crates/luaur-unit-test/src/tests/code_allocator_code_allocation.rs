@@ -33,7 +33,6 @@ fn code_allocator_code_allocation() {
 
     const K_CODE_ALIGNMENT: usize = 32;
 
-    let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
     let _protect_data = ScopedFastFlag::new(&FFlag::LuauCodegenProtectData, false);
 
     let block_size = 1024 * 1024;

@@ -644,7 +644,6 @@ pub mod native_module_get_native_protos;
 pub mod native_module_get_refcount;
 pub mod native_module_native_module_shared_code_allocator;
 pub mod native_module_native_module_shared_code_allocator_alt_b;
-pub mod native_module_native_module_shared_code_allocator_alt_c;
 pub mod native_module_native_module_shared_code_allocator_alt_d;
 pub mod native_module_native_module_shared_code_allocator_alt_e;
 pub mod native_module_operator_assign_shared_code_allocator;

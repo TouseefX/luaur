@@ -48,30 +48,18 @@ pub fn init_header_functions(code_gen_context: &mut BaseCodeGenContext) -> bool 
     let code_ptr = build.code.as_ptr().cast::<u8>();
     let code_size = build.code.len() * core::mem::size_of::<u32>();
 
-    if luaur_common::FFlag::LuauCodegenFreeBlocks.get() {
-        code_gen_context.gate_allocation_data = code_gen_context.code_allocator.allocate(
-            build.data.as_ptr(),
-            build.data.len(),
-            code_ptr,
-            code_size,
-        );
-
-        if code_gen_context.gate_allocation_data.start.is_null() {
-            return false;
-        }
-
-        code_start = code_gen_context.gate_allocation_data.code_start;
-    } else if !code_gen_context.code_allocator.allocate_deprecated(
+    code_gen_context.gate_allocation_data = code_gen_context.code_allocator.allocate(
         build.data.as_ptr(),
         build.data.len(),
         code_ptr,
         code_size,
-        &mut code_gen_context.gate_data_deprecated,
-        &mut code_gen_context.gate_data_size_deprecated,
-        &mut code_start,
-    ) {
+    );
+
+    if code_gen_context.gate_allocation_data.start.is_null() {
         return false;
     }
+
+    code_start = code_gen_context.gate_allocation_data.code_start;
 
     unsafe {
         set_begin_offset(

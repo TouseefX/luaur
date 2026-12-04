@@ -226,9 +226,9 @@ jobs:
               | grep -a -E 'PROBE survivors|LOOP survivors|DUMP n=|MTEST |UT2 |zz_[A-Za-z_]+\.luau:' | head -3 || true
           }
           run "full prefix (loadstring)" "LUAUR_GC_LOOP=1"
-          run "variant C_weak" "LUAUR_GC_PROBE=1 PROBE_FILE=zz_C_weak.luau"
-          run "mtest vk" "LUAUR_GC_PROBE=1 PROBE_FILE=zz_mtest.luau"
-          run "ut2 exact block" "LUAUR_GC_PROBE=1 PROBE_FILE=zz_ut2.luau"
+          for v in C C1 C2 C3 C4; do
+            run "variant $v" "LUAUR_GC_PROBE=1 PROBE_FILE=zz_${v}_weak.luau"
+          done
 
           echo "===== GC PROBE END ====="
 

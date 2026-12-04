@@ -94,7 +94,18 @@ This wants a runnable C++ oracle with assertions enabled
 (`make config=debug` + `--codegen`) to compare IR dumps, which the reference
 build here does not provide.
 
-## 1a. `class` is only a partial port: five of six opcodes have no VM
+## 1a. `class` is only a partial port: six opcodes have no VM
+
+> **Scope correction.** `class` is not part of stock 0.746. Upstream gates it
+> behind `FFlag::DebugLuauUserDefinedClasses` (declared
+> `LUAU_FASTFLAGVARIABLE(DebugLuauUserDefinedClasses)` at `Parser.cpp:31`,
+> which the macro defaults to `false`). With the flags off, 0.746 rejects
+> `class` syntax outright. The port matches this exactly: the same flag, same
+> `false` default, and `parse_stat` consults it before branching
+> (`parser_parse_stat.rs:83`). So the default build of both is faithful.
+> What follows is a gap in the **debug/experimental** feature set, not in the
+> default dialect. It matters because upstream's own conformance *test* turns
+> the flags on (`Conformance.test.cpp:5255`), so the fixture refresh needs it.
 
 Found when the 0.746 `classes.luau` fixture was adopted and failed on the
 first line it reached. Chasing that surfaced the larger fact:
@@ -111,6 +122,13 @@ first line it reached. Chasing that surfaced the larger fact:
 `LuauOpcode` does not contain the missing five at all, so the compiler cannot
 emit them and the VM could not decode them. There is no
 `luaR_tryconstructobject`, and no constructor path in `luau_precall`.
+
+A mechanical diff of 0.746's `enum LuauOpcode` (`Bytecode.h`) against
+`crates/luaur-common/src/enums/luau_opcode.rs` gives **96 in C++, 90 in the
+port, 0 invented, 6 absent** — the five class opcodes above plus
+**`LOP_FASTPCALL`**. `LOP_FASTPCALL` is likewise flag-gated upstream
+(`FFlag::LuauCompileFastpcall`, `Compile` off by default, `BytecodeBuilder.cpp:22`)
+and is only emitted for `pcall`/`xpcall` at `Compiler.cpp:1625`.
 
 What the port does instead: the compiler emits `LOADKX` with a
 class-shape constant and the whole class is materialised at **load** time in
@@ -160,6 +178,48 @@ Making `CODEGEN` a per-test opt-in is not enough on its own: it is a
 correct fix threads the flag through `runConformance` as a parameter (it
 already has the `skip_codegen` slot) or runs the codegen pass in a separate
 process/nextest group.
+
+## 1c. Experimental-feature coverage: what is flag-gated and unported
+
+The port tracks stock 0.746 closely; the divergences are concentrated in
+features that upstream ships behind **off-by-default debug flags**. Default
+behaviour is faithful; the experimental feature set is not complete.
+
+| feature | upstream flag | port |
+| --- | --- | --- |
+| `class` / `open class` syntax | `DebugLuauUserDefinedClasses` (off) | flag present, `false` default, parsing implemented — see §1a |
+| class runtime ops | `DebugLuauUserDefinedClassesRuntime` (off) | flag present, no VM opcodes — see §1a |
+| `pcall` fast path | `LuauCompileFastpcall` (off) | **opcode absent** — see §1a |
+| bytecode cost model | `LuauBytecodeCostModel` (off) | **flag absent entirely** |
+
+Two further consequences worth recording:
+
+- `conformance_classes` was setting only **two** of upstream's **four**
+  flags (`Conformance.test.cpp:5255`). `LuauEmitCallFeedback` was missing even
+  though the port's compiler *does* read it
+  (`compiler_compile_expr_call.rs:269`, `compiler_compile_function.rs:150`,
+  `bytecode_builder_write_function.rs:202`), so that test was compiling with
+  different behaviour than upstream's. Fixed.
+- Upstream's `ClassInheritanceRepeatedCallMemberOffsetCorruption`
+  (`Conformance.test.cpp:5851`) has **no ported counterpart** at all.
+
+**Opcode numbering is intact.** All six absent opcodes sit at the *tail* of
+0.746's enum (`LOP_FASTPCALL` = 89 through `LOP_SETPRIVATEFIELD` = 94), so every
+opcode the port does have keeps upstream's exact numeric value, and
+`LOP__COUNT` is 90 vs upstream's 96. Bytecode that uses no class opcode is
+therefore byte-compatible in both directions.
+
+**What happens to a blob that does use one** is worth stating precisely,
+because it is not a clean rejection: neither loader validates opcodes.
+`LuauOpcode::from(u8)` is an unchecked `transmute`
+(`luau_opcode.rs:194`), and upstream casts the same byte
+(`lvmload.cpp:738` `LuauOpcode(LUAU_INSN_OP(*instruction))`). A byte of 89–94 is
+an invalid `repr(u8)` discriminant in the port, so this is UB before it is
+anything else — and if it survives that, dispatch reaches
+`luau_execute.rs:4607` `_ => unreachable!("byte is not an executable opcode")`,
+i.e. a panic, where the C++ has a defined switch. Practically: load-time
+acceptance of class-bearing 0.746 bytecode is untested and unsafe rather than
+refused with a message.
 
 ## 2. `conformance_attrib` hangs in release builds
 

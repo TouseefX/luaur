@@ -6,10 +6,24 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Cancel an in-progress run when a newer commit is pushed to the same ref.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# NOTE: deliberately no workflow-level `concurrency` group.
+#
+# There used to be `group: ${{ github.workflow }}-${{ github.ref }}` with
+# `cancel-in-progress: true`. It looked free, but macOS runners are scarce and
+# the `macos-latest` leg routinely waits many minutes for one. Every push to a
+# PR cancelled the whole in-flight run, so a macOS job that was still *queued*
+# (never assigned a runner) was destroyed and re-created by the next push —
+# repeatedly, for as long as anyone kept pushing. The symptom was a PR whose
+# macOS check was always "queued", and on push-heavy days none of the three
+# OS legs ever completed: green on main, permanently pending on the PR.
+#
+# Verified in the run history: the cancelled macOS jobs have an empty
+# `runner_name` (cancelled before assignment) and their cancel timestamps line
+# up with the next push, not with any test failure.
+#
+# The cost of not cancelling is a few minutes of extra CI on rapid pushes; the
+# cost of cancelling is that a required leg never reports. Per-job
+# `timeout-minutes` already bounds waste from a stuck run.
 
 env:
   CARGO_TERM_COLOR: always

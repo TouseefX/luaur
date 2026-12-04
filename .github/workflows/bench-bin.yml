@@ -11,6 +11,8 @@ on:
     branches: ["arena/**"]
   workflow_dispatch:
 
+# Safe to cancel here: every job is linux-only, so no scarce/queued runner is
+# ever thrown away. ci.yml deliberately does NOT cancel — see the note there.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

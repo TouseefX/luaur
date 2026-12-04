@@ -371,6 +371,7 @@ pub mod bytecode_compiler_classes_bytecode_roundtrips;
 pub mod bytecode_compiler_for_loop_and_backward_input;
 pub mod bytecode_compiler_from_function_bytecode;
 pub mod bytecode_compiler_multi_call_fixed;
+pub mod compiler_no_limit_on_reused_locals;
 pub mod bytecode_compiler_multi_call_variadic;
 pub mod bytecode_compiler_nested_loops;
 pub mod bytecode_compiler_repeat_until_loop;

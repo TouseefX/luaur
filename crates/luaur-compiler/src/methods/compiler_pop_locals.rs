@@ -15,6 +15,9 @@ impl Compiler {
             LUAU_ASSERT!(l.allocated);
 
             l.allocated = false;
+            // Counterpart to the increment in `push_local`; see `active_locals`.
+            LUAU_ASSERT!(self.active_locals != 0);
+            self.active_locals -= 1;
 
             if self.options.debug_level >= 2 {
                 let debugpc = unsafe { (*self.bytecode).get_debug_pc() };

@@ -3,6 +3,7 @@ use crate::records::native_module::NativeModule;
 use crate::records::shared_code_allocator::SharedCodeAllocator;
 use alloc::boxed::Box;
 use core::sync::atomic::Ordering;
+use luaur_common::FFlag;
 
 impl SharedCodeAllocator {
     pub fn shared_code_allocator_erase_native_module_if_unreferenced(
@@ -13,14 +14,11 @@ impl SharedCodeAllocator {
             return;
         }
 
-        // SharedCodeAllocator.cpp:290 deallocates unconditionally. The port
-        // gated this on `LuauCodegenFreeBlocks`, a flag that does not exist in
-        // 0.746 -- so with the flag off the allocation was simply leaked, and
-        // `CodeAllocator::~CodeAllocator`'s `CODEGEN_ASSERT(liveAllocations
-        // == 0)` then fired. That is what the codegen conformance suite
-        // caught first.
-        unsafe {
-            (*self.code_allocator).deallocate(native_module.native_module_get_code_allocation_data());
+        if FFlag::LuauCodegenFreeBlocks.get() {
+            unsafe {
+                (*self.code_allocator)
+                    .deallocate(native_module.native_module_get_code_allocation_data());
+            }
         }
 
         if let Some(module_id) = native_module.native_module_get_module_id() {

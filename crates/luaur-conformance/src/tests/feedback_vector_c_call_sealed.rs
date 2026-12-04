@@ -38,7 +38,6 @@ fn feedback_vector_c_call_sealed() {
     use luaur_vm::macros::lua_pop::lua_pop;
 
     let _emit_call_fb = ScopedFastFlag::new(&FFlag::LuauEmitCallFeedback, true);
-    let _call_fb = ScopedFastFlag::new(&FFlag::LuauCallFeedback, true);
     let _inline_threshold = ScopedFastInt::new(&FInt::LuauInlineHitsThreshold, 2);
 
     let mut fixture = FeedbackVectorFixture::new();

@@ -148,6 +148,53 @@ field is currently unread because both of its consumers -- the `LOP_NEWCLASS`
 C operand (Compiler.cpp:1822) and `ClassType::isOpen`
 (ConstraintGenerator.cpp:1352) -- are behind the missing VM work.
 
+## 1a-bis. `LuauCallFeedback` is a port-invented flag that guarded three real paths — FIXED
+
+Found by CI the moment `conformance_classes` began setting upstream's real
+flag set: the suite went red with
+
+```
+LUAU_ASSERT failed: LUAU_INSN_OP!(*pc) == LuauOpcode::LOP_CALL as u32
+  (crates/luaur-vm/src/functions/luau_execute.rs:1177)
+```
+
+`LuauCallFeedback` **does not exist anywhere in 0.746**. Upstream guards the
+three affected paths with nothing at all:
+
+| path | upstream | port before |
+| --- | --- | --- |
+| NAMECALL → CALL fallthrough | `lvmexecute.cpp:1051` bare `VM_NEXT()` | `if LuauCallFeedback … else assert(*pc == LOP_CALL)` |
+| NAMECALLUDATA auxiliary `CALLFB` word skip | `lvmexecute.cpp:3623` `if (op == LOP_CALLFB) pc++` | same skip, gated on `LuauCallFeedback` |
+| codegen skip target / CALL savedpc | `IrBuilder.cpp:650`, `:347` unconditional | chosen by `LuauCallFeedback`, else hardcoded `i + 3` / `i + 1` |
+
+The compiler, meanwhile, emits `LOP_CALLFB` under the *real* flag,
+`LuauEmitCallFeedback` (`Compiler.cpp:1657`). So the two sides disagreed
+whenever those two flags differed — and they were free to differ per test,
+because `ScopedFastFlag` is per-test. Upstream cannot express that
+disagreement because it has only one flag.
+
+Why it lay dormant: most tests set **both** flags, so the invented gate
+happened to agree. `conformance_classes` set *neither* up to now, so it
+compiled `CALL` and the gate happened to agree there too. Setting upstream's
+truthful flag set (`LuauEmitCallFeedback` on, `LuauCallFeedback` absent)
+separated them for the first time and the assert fired.
+
+Consequences that were live, not theoretical:
+
+- With `LuauEmitCallFeedback` on and `LuauCallFeedback` off, the NAMECALLUDATA
+  path failed to skip the `CALLFB` aux word and **executed it as an
+  instruction**.
+- In codegen, the same pairing gave a wrong skip target and a wrong savedpc.
+
+Fixed by deleting all three reads and matching upstream. `LuauCallFeedback`
+survives only as an inert declaration (documented as such in
+`luaur-common/src/lib.rs`); the twelve conformance tests that set it have had
+those lines removed.
+
+This is the general hazard worth remembering: a port-invented flag is not
+inert, because `ScopedFastFlag` lets a test set it independently of the real
+flag that governs the other side of the same interaction.
+
 ## 1b. The JIT is never exercised by the conformance suite
 
 Found while re-checking bug 1. Upstream's `luau-tests` takes a `--codegen`

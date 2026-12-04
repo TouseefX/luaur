@@ -237,7 +237,13 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauAutocompleteStringSingletonIntersection);
     // Analysis/src/ExpectedTypeVisitor.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauBidirectionalInferenceBetterUnionHandling);
-    // VM/src/lvmexecute.cpp
+    // Port-only, and now inert: read by nothing, and kept only because
+    // `set_all_flags` lists it. `loadsafe.rs:572` already recorded that
+    // "`LuauCallFeedback` was retired as a VM flag" — but three call sites
+    // still consulted it, and that is what broke. All three are gone; see the
+    // comments at `luau_execute.rs:1170`/`:3623` and
+    // `ir_builder_translate_inst.rs:344`/`:650`. Delete this declaration
+    // together with its `set_all_flags` line in one change.
     crate::LUAU_FASTFLAGVARIABLE!(LuauCallFeedback);
     // Analysis/src/TypeChecker2.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCheckFunctionStatementTypes);

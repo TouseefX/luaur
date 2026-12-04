@@ -117,25 +117,39 @@ jobs:
           # `failure-output=immediate` prints the panic message on the lines
           # right after the test header, so keep the surrounding window too.
           # Snapshot failures are multi-kilobyte `left:`/`right:` pairs, far past
-          # the 64 KB a check-run annotation can carry. Write them into the run
-          # summary instead, which has no such limit and renders in the UI.
-          grep -E "left: |right: " nextest.log > snapshots.txt || true
-          # Also echo it to stdout, wrapped, so it shows up in the job log where
-          # it can be read in chunks without downloading the artifact.
-          if [ -s snapshots.txt ]; then
-            echo "===== SNAPSHOT DIFFS BEGIN ====="
-            fold -s -w 110 snapshots.txt
-            echo "===== SNAPSHOT DIFFS END ====="
-          fi
-          if [ -s snapshots.txt ]; then
-            {
-              echo "## Snapshot diffs"
-              echo
-              echo '```'
-              head -c 500000 snapshots.txt
-              echo
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+          # what a check-run annotation can carry, and the log reader has no way
+          # to fetch the artifact. Emit one compact, delimiter-tagged record per
+          # pair so it can be read back and applied mechanically.
+          if [ -f nextest.log ]; then
+            python3 - <<'PYEOF' || true
+import json, re
+
+tests = []
+cur = None
+for line in open("nextest.log", errors="replace"):
+    s = line.rstrip("\n")
+    m = re.search(r"FAIL \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$", s)
+    if m:
+        cur = {"test": m.group(1), "pairs": []}
+        tests.append(cur)
+        continue
+    m = re.match(r"\s*(left|right): (.*)$", s)
+    if m and cur is not None:
+        side, val = m.groups()
+        if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+            val = val[1:-1]
+        if side == "left":
+            cur["pairs"].append({"left": val})
+        elif cur["pairs"] and "right" not in cur["pairs"][-1]:
+            cur["pairs"][-1]["right"] = val
+
+for t in tests:
+    for i, pair in enumerate(t["pairs"]):
+        print("SNAPREC " + json.dumps({"test": t["test"], "i": i, **pair}))
+print("SNAPCOUNT " + json.dumps({"tests": len(tests),
+                                "pairs": sum(len(t["pairs"]) for t in tests),
+                                "names": [t["test"] for t in tests]}))
+PYEOF
           fi
           # Keep the plain failure lines (not the long payloads) for annotations.
           grep -E -A6 "^[[:space:]]+FAIL \\[|^[[:space:]]+Summary|panicked at|^error: " nextest.log \

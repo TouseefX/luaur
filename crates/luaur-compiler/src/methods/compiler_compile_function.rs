@@ -160,7 +160,9 @@ impl Compiler {
                     func_ref.body as *mut AstNode,
                     func_ref.args.data as *const _,
                     func_ref.args.size,
-                    &*self.builtins_fold,
+                    // C++ passes the `builtins` member here, not `builtinsFold`,
+                    // so this is valid even when folding is disabled.
+                    &self.builtins,
                     &self.constants,
                 );
             }
@@ -188,7 +190,9 @@ impl Compiler {
                     func_ref.body as *mut AstNode,
                     func_ref.args.data as *const _,
                     func_ref.args.size,
-                    &*self.builtins_fold,
+                    // C++ passes the `builtins` member here, not `builtinsFold`,
+                    // so this is valid even when folding is disabled.
+                    &self.builtins,
                     &self.constants,
                 );
                 let returns_one = if self.always_terminates(func_ref.body as *mut AstStat) {

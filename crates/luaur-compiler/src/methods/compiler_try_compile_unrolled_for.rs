@@ -84,7 +84,11 @@ impl Compiler {
             stat_ref.body as *mut luaur_ast::records::ast_node::AstNode,
             &var,
             1,
-            unsafe { &*self.builtins_fold },
+            // C++ `tryCompileUnrolledFor` passes the `builtins` member, which is
+            // valid even when builtin folding is disabled (the map is just
+            // empty). `builtins_fold` is null whenever `getfenv`/`setfenv` are
+            // in use, and this path is reachable in exactly that configuration.
+            &self.builtins,
             &self.constants,
         );
 

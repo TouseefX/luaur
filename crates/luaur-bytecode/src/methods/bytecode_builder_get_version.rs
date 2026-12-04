@@ -13,6 +13,13 @@ impl BytecodeBuilder {
     /// A plain build of the upstream CLI ends up at 14 because
     /// `setLuauFlagsDefault()` turns on every `Luau*`-prefixed flag that is not
     /// an analysis flag, and `LuauCompileFastpcall` is one of them.
+    ///
+    /// There are deliberately no other branches here. Older layouts are still
+    /// readable by the loader (it accepts `[LBC_VERSION_MIN..LBC_VERSION_MAX]`),
+    /// but the compiler must never *emit* them: the type encoding version is a
+    /// separate field written independently of this one, so downgrading the
+    /// header while still writing a v3 typeinfo payload produces a blob whose
+    /// proto length prefix and typeinfo extent disagree, and the loader desyncs.
     pub fn get_version(&self) -> u8 {
         // Class bytecode is an out-of-band experimental version.
         if FFlag::DebugLuauUserDefinedClasses.get() {
@@ -21,27 +28,6 @@ impl BytecodeBuilder {
 
         if FFlag::LuauCompileFastpcall.get() {
             return 14;
-        }
-
-        // Versions below the target are still reachable through the individual
-        // feature flags that introduced them, which keeps the older layouts
-        // testable.
-        if FFlag::LuauEmitCallFeedback.get() {
-            return 11;
-        }
-
-        if FFlag::LuauCompileUdataDirect.get() {
-            return 9;
-        }
-
-        // LBC_CONSTANT_INTEGER requires version 8
-        if FFlag::LuauIntegerType2.get() {
-            return 8;
-        }
-
-        // LBC_CONSTANT_TABLE_WITH_CONSTANTS requires version 7
-        if FFlag::LuauCompileDuptableConstantPack2.get() {
-            return 7;
         }
 
         LBC_VERSION_TARGET.0 as u8

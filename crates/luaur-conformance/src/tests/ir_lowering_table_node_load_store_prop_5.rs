@@ -59,7 +59,6 @@ end
     );
     let expected = r#"
 ; function test($arg0, $arg1) line 2
-; function test($arg0, $arg1) line 2
 bb_0:
   CHECK_TAG R0, ttable, exit(entry)
   CHECK_TAG R1, tvector, exit(entry)

@@ -934,7 +934,13 @@ assert((function()
 end)() == 462)
 
 -- upvalues: recursive capture
-assert((function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)() == 120)
+-- TEMP PROBE
+do
+    local got = (function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)()
+    if got ~= 120 then
+        error(string.format("PROBE fact(5)=%s type=%s", tostring(got), type(got)))
+    end
+end
 
 -- basic compound assignment
 assert((function()

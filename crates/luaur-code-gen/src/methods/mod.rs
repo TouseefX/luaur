@@ -148,6 +148,7 @@ pub mod assembly_builder_a_64_scvtf;
 pub mod assembly_builder_a_64_sdiv;
 pub mod assembly_builder_a_64_set_label_assembly_builder_a_64;
 pub mod assembly_builder_a_64_set_label_assembly_builder_a_64_alt_b;
+pub mod assembly_builder_a_64_set_label_label;
 pub mod assembly_builder_a_64_stp;
 pub mod assembly_builder_a_64_str;
 pub mod assembly_builder_a_64_strb;

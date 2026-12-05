@@ -4,7 +4,10 @@ use crate::records::label::Label;
 pub fn emit_abort(build: &mut AssemblyBuilderA64, abort: &mut Label) {
     let mut skip = Label::default();
     build.b_label(&mut skip);
-    build.place_b(core::ptr::null(), abort, 0); // setLabel(abort)
+    // Upstream is `build.setLabel(abort)` / `setLabel(skip)`. Those are label
+    // DEFINITIONS; `place_b` below-with-null would emit an extra B instruction
+    // and only register a fixup, leaving `abort` undefined for good.
+    build.set_label_label_mut(abort);
     build.udf();
-    build.place_b(core::ptr::null(), &mut skip, 0); // setLabel(skip)
+    build.set_label_label_mut(&mut skip);
 }

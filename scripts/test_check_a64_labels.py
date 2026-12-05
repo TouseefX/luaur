@@ -71,6 +71,13 @@ def double_alloc_optbtmp(lines):
     return lines
 
 
+def drop_emit_abort_definer(lines):
+    """Emulate the shipped bug: emit_abort no longer defines its label."""
+    k = next(k for k, l in enumerate(lines) if "emit_abort(" in l and "fn " not in l)
+    lines[k] = "// " + lines[k]
+    return lines
+
+
 CASES = [
     ("A64: historical setLabel(negative) commented out", comment_out_third_negative, None, 1),
     ("A64: setLabel(outOfRangePositive) deleted", drop_set_label_outofrange, None, 1),

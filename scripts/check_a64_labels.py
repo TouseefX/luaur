@@ -9,6 +9,9 @@ This catches the class statically. A label declared with `Label::default()` in
 an `IrCmd` arm and branched to within that arm must be defined by one of:
 
   * `set_label_label(&mut NAME)`                        -- direct
+  * `set_label_label_mut(&mut NAME)`                    -- direct (the
+                                                          `setLabel(Label&)`
+                                                          overload)
   * `emit_abort(&mut build, &mut NAME)`                 -- emits b/setLabel/udf
   * `finalize_target_label(..)` / `get_target_label(..)` -- emits and defines
 
@@ -32,7 +35,12 @@ import sys
 
 SRC = "crates/luaur-code-gen/src/methods/ir_lowering_a_64_lower_inst.rs"
 SRC_X64 = "crates/luaur-code-gen/src/methods/ir_lowering_x_64_lower_inst.rs"
-DEFINERS = ("set_label_label(", "emit_abort(", "finalize_target_label(")
+DEFINERS = (
+    "set_label_label(",       # set_label_label(&mut X)
+    "set_label_label_mut(",   # setLabel(Label&) overload
+    "emit_abort(",
+    "finalize_target_label(",
+)
 # Labels handed to a handler struct are defined later, by the trampoline that
 # emits that handler's body -- not in the emitting arm. `self_`/`next` on an
 # InterruptHandler are the only such pair today.

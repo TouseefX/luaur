@@ -1,6 +1,6 @@
 use crate::enums::ir_cmd::IrCmd;
-use crate::enums::ir_op_kind::IrOpKind::*;
 use crate::enums::ir_op_kind::IrOpKind;
+use crate::enums::ir_op_kind::IrOpKind::*;
 use crate::functions::get_initialized_fallback::get_initialized_fallback;
 use crate::functions::is_userdata_bytecode_type::is_userdata_bytecode_type;
 use crate::functions::load_double_or_constant::load_double_or_constant;

@@ -265,21 +265,15 @@ jobs:
       # making a real formatting break look like an infrastructure error
       # (and vice versa). Everything here is best-effort; the `--check`
       # step above owns the pass/fail.
-      - name: TEMP before/after rustfmt
+      - name: TEMP raw rustfmt diff
         if: failure()
         continue-on-error: true
         run: |
           F=crates/luaur-conformance/tests/conformance_codegen_suite.rs
           cp "$F" /tmp/b.rs
           cargo fmt --all 2>/dev/null || true
-          diff -u /tmp/b.rs "$F" > /tmp/du2.txt || true
-          echo "::error::SIZE::$(wc -c < /tmp/du2.txt)"
-          tr '\n' '~' < /tmp/du2.txt | fold -w 700 > /tmp/c2.txt
-          n=1
-          while IFS= read -r line; do
-            echo "::error::V$n::$line"
-            n=$((n+1)); [ $n -gt 10 ] && break
-          done < /tmp/c2.txt
+          diff -u /tmp/b.rs "$F" | grep -E '^[+-]' | grep -v '^[+-][+-][+-]' > /tmp/only.txt || true
+          sed -n '1,10p' /tmp/only.txt | while IFS= read -r l; do echo "::error ::$l"; done
 
       - name: Show required formatting diff
         if: failure()

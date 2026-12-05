@@ -37,6 +37,13 @@ CASES = [
         "            0x0F,\n            0x38,\n",
         1,
     ),
+    (
+        "vblendvps: opcode 0x4a in the mode slot",
+        "assembly_builder_x_64_vblendvps.rs",
+        "            0x3A,\n            0x66,\n",
+        "            0x4a,\n            0x66,\n",
+        1,
+    ),
     ("CONTROL: unmodified tree must stay green", None, None, None, 0),
 ]
 

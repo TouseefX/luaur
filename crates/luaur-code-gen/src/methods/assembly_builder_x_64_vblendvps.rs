@@ -19,7 +19,7 @@ impl AssemblyBuilderX64 {
             mask.index() << 4,
             0x4a,
             false,
-            0x4a,
+            0x3A,
             0x66,
         );
     }

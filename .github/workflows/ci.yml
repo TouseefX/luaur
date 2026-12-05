@@ -210,13 +210,6 @@ jobs:
           # check run (logs live in a blob store that is not always
           # reachable). They are the only compact record of *how many* tests
           # failed and *how* they died, so mirror them as annotations.
-          grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
-            | while IFS= read -r l; do echo "::error ::$l"; done
-
-          # One line per failing test naming *why* it failed. The reason is the
-          # Lua-level message just below the test's panic line (e.g.
-          # "buffers.luau:41: assertion failed!"), which is what anyone acting
-          # on the failure needs; the panic location is always the harness.
           cat > reason.py <<'PYEOF'
           import re
           hdr = re.compile(
@@ -241,8 +234,14 @@ jobs:
           for r in out:
               print("TEST %-40s %-8s %s" % (r["test"], r["kind"], r["why"] or ""))
           PYEOF
-          python3 reason.py > reason.txt 2>&1 || true
-          cut -c1-1800 reason.txt | while IFS= read -r l; do echo "::error ::$l"; done
+          python3 reason.py >> snap.txt 2>&1 || true
+          grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
+            | while IFS= read -r l; do echo "::error ::$l"; done
+
+          # One line per failing test naming *why* it failed. The reason is the
+          # Lua-level message just below the test's panic line (e.g.
+          # "buffers.luau:41: assertion failed!"), which is what anyone acting
+          # on the failure needs; the panic location is always the harness.
 
           # Keep the plain failure lines (not the long payloads) for annotations.
           ANSI='s/\x1b\[[0-9;]*m//g'

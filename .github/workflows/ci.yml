@@ -209,7 +209,9 @@ jobs:
           # window, so without this the failure list is invisible.
           cat > pertest.py <<'PYEOF'
           import re
-          hdr = re.compile(r"^\s+(\w+) \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
+          hdr = re.compile(
+              r"^\s+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK)"
+              r" \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
           cur = None
           printed = set()
           for line in open("nextest.log", errors="replace"):

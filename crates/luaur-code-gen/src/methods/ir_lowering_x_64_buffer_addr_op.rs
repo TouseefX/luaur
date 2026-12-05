@@ -20,9 +20,7 @@ impl IrLoweringX64 {
 
         if index_op.kind() == IrOpKind::Inst {
             let inst_op = unsafe { (*self.function).inst_op(index_op) };
-            CODEGEN_ASSERT!(
-                !crate::functions::produces_dirty_high_register_bits::produces_dirty_high_register_bits(inst_op.cmd)
-            );
+            CODEGEN_ASSERT!(!crate::functions::produces_dirty_high_register_bits::produces_dirty_high_register_bits(inst_op.cmd));
 
             let buffer_reg = self.reg_op(buffer_op);
             let index_reg = self.reg_op(index_op);

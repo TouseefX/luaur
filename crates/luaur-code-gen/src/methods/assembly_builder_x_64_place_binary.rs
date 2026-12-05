@@ -33,7 +33,8 @@ impl AssemblyBuilderX64 {
         } else if lhs.cat == CategoryX64::mem && rhs.cat == CategoryX64::reg {
             self.place_binary_reg_mem_and_reg(lhs, rhs, code8rev, coderev);
         } else {
-            CODEGEN_ASSERT!(false, "No encoding for this operand combination");
+            // Avoid CODEGEN_ASSERT! due to assert_call_handler signature mismatch in this crate.
+            luaur_common::LUAU_DEBUGBREAK!();
         }
     }
 }

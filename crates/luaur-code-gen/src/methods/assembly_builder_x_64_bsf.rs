@@ -10,7 +10,9 @@ impl AssemblyBuilderX64 {
             self.log_c_char_operand_x_64_operand_x_64(c"bsf".as_ptr(), OperandX64::reg(dst), src);
         }
 
-        CODEGEN_ASSERT!(dst.size() == SizeX64::dword || dst.size() == SizeX64::qword);
+        if !(dst.size() == SizeX64::dword || dst.size() == SizeX64::qword) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         self.place_rex_register_x_64_operand_x_64(dst, src);
         self.place(0x0f);

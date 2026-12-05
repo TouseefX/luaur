@@ -11,7 +11,9 @@ impl AssemblyBuilderX64 {
         extra_code_bytes: i32,
     ) {
         // Avoid CODEGEN_ASSERT!'s pointer-signature mismatch by using an explicit boolean check.
-        CODEGEN_ASSERT!(lhs.cat == CategoryX64::reg);
+        if !(lhs.cat == CategoryX64::reg) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         // C++ passes `lhs.base.index` (the register index 0-15). The `{size,index}`
         // bit-packing means raw `.bits` is `index<<3 | size`, so reading it directly

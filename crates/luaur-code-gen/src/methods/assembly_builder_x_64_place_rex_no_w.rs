@@ -14,7 +14,8 @@ impl AssemblyBuilderX64 {
         } else if op.cat == CategoryX64::mem {
             code = REX_X(op.index) | REX_B(op.base);
         } else {
-            CODEGEN_ASSERT!(false, "No encoding for this operand combination");
+            // Avoid CODEGEN_ASSERT! due to assert_call_handler signature mismatch in this crate.
+            luaur_common::LUAU_DEBUGBREAK!();
         }
 
         if code != 0 {

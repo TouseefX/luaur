@@ -10,10 +10,11 @@ impl AssemblyBuilderX64 {
             self.log_c_char_operand_x_64(c"bswap".as_ptr(), OperandX64::reg(dst));
         }
 
-        CODEGEN_ASSERT!(
-            dst.size() == crate::enums::size_x_64::SizeX64::dword
-                || dst.size() == crate::enums::size_x_64::SizeX64::qword
-        );
+        if !(dst.size() == crate::enums::size_x_64::SizeX64::dword
+            || dst.size() == crate::enums::size_x_64::SizeX64::qword)
+        {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         self.place_rex_register_x_64(dst);
         self.place(0x0f);

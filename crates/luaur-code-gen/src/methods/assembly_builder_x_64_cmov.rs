@@ -14,7 +14,9 @@ impl AssemblyBuilderX64 {
             rhs.memSize
         };
 
-        CODEGEN_ASSERT!(size != SizeX64::byte && size == lhs.size());
+        if !(size != SizeX64::byte && size == lhs.size()) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         if self.log_text {
             let cond_idx = cond as usize;

@@ -104,7 +104,7 @@ impl UnwindBuilderWin {
             CODEGEN_ASSERT!(reg.size() == SizeX64::xmmword);
             CODEGEN_ASSERT!(
                 xmm_store_offset % 16 == 0,
-                "simd stores have to be performed to aligned locations",
+                "simd stores have to be performed to aligned locations"
             );
 
             prologue_offset += if xmm_store_offset >= 128 { 10 } else { 7 };

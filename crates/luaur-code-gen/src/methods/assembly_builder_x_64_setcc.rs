@@ -13,7 +13,9 @@ impl AssemblyBuilderX64 {
             op.memSize
         };
 
-        CODEGEN_ASSERT!(size == SizeX64::byte);
+        if !(size == SizeX64::byte) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         if self.log_text {
             static SETCC_TEXT: [&[u8]; 26] = [

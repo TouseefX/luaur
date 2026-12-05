@@ -7,7 +7,9 @@ use crate::records::register_x_64::RegisterX64;
 
 impl AssemblyBuilderX64 {
     pub fn lea_register_x_64_label(&mut self, lhs: RegisterX64, label: &mut Label) {
-        CODEGEN_ASSERT!(lhs.size() == SizeX64::qword);
+        if !(lhs.size() == SizeX64::qword) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         let rhs = OperandX64::operand_x_64_size_x_64_register_x_64_u8_register_x_64_i32(
             SizeX64::qword,

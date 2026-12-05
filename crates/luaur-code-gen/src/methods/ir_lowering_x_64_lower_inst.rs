@@ -5276,8 +5276,9 @@ impl IrLoweringX64 {
                             // Check if we are acting not only as a guard for the size, but as a guard that offset represents an exact integer
                             if hasIntegerCheck {
                                 CODEGEN_ASSERT!(
-                                    get_cmd_value_kind( (*self.function).inst_op((*get_op_mut(inst, 1))).cmd )
-                                        == IrValueKind::Int
+                                    get_cmd_value_kind(
+                                        (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
+                                    ) == IrValueKind::Int
                                 );
                                 CODEGEN_ASSERT!(!produces_dirty_high_register_bits(
                                     (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
@@ -5458,8 +5459,9 @@ impl IrLoweringX64 {
                             if (*get_op_mut(inst, (((4) as u32) as u32))).kind() != IrOpKind::Undef
                             {
                                 CODEGEN_ASSERT!(
-                                    get_cmd_value_kind( (*self.function).inst_op((*get_op_mut(inst, 1))).cmd )
-                                        == IrValueKind::Int
+                                    get_cmd_value_kind(
+                                        (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
+                                    ) == IrValueKind::Int
                                 );
                                 CODEGEN_ASSERT!(!produces_dirty_high_register_bits(
                                     (*self.function).inst_op((*get_op_mut(inst, 1))).cmd

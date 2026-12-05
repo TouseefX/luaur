@@ -17,7 +17,9 @@ impl AssemblyBuilderX64 {
             rhs.memSize
         };
 
-        CODEGEN_ASSERT!(size == SizeX64::byte || size == SizeX64::word);
+        if !(size == SizeX64::byte || size == SizeX64::word) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         self.place_rex_register_x_64_operand_x_64(lhs, rhs);
         self.place(0x0f);

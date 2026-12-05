@@ -20,9 +20,15 @@ impl AssemblyBuilderX64 {
     ) {
         // Keep the asserts, but avoid CODEGEN_ASSERT!'s pointer-signature mismatch by
         // using explicit boolean checks that don't route through the macro.
-        CODEGEN_ASSERT!(dst.cat == CategoryX64::reg);
-        CODEGEN_ASSERT!(src1.cat == CategoryX64::reg);
-        CODEGEN_ASSERT!(src2.cat == CategoryX64::reg || src2.cat == CategoryX64::mem);
+        if !(dst.cat == CategoryX64::reg) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
+        if !(src1.cat == CategoryX64::reg) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
+        if !(src2.cat == CategoryX64::reg || src2.cat == CategoryX64::mem) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         // Several translated AVX call sites pass the RAW x86 opcode-map /
         // mandatory-prefix bytes (0x0F/0x38/0x3A and 0x66/0xF2/0xF3) instead of the

@@ -17,7 +17,9 @@ impl AssemblyBuilderX64 {
         if rhs.cat == CategoryX64::imm {
             code |= REX_B(lhs);
         } else {
-            CODEGEN_ASSERT!(rhs.cat == CategoryX64::reg || rhs.cat == CategoryX64::mem);
+            if !(rhs.cat == CategoryX64::reg || rhs.cat == CategoryX64::mem) {
+                luaur_common::LUAU_DEBUGBREAK!();
+            }
             code |= REX_R(lhs)
                 | REX_X(rhs.index)
                 | REX_B(rhs.base)

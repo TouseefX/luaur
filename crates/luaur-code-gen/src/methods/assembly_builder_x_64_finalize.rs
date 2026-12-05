@@ -8,7 +8,9 @@ impl AssemblyBuilderX64 {
 
         for fixup in self.pending_labels.iter().copied() {
             let location = self.label_locations[(fixup.id - 1) as usize];
-            CODEGEN_ASSERT!(location != !0u32);
+            if !(location != !0u32) {
+                luaur_common::LUAU_DEBUGBREAK!();
+            }
             let value = location.wrapping_sub(fixup.location.wrapping_add(4));
             let offset = fixup.location as usize;
             self.code[offset..offset + 4].copy_from_slice(&value.to_le_bytes());

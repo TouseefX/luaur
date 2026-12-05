@@ -17,7 +17,9 @@ impl AssemblyBuilderX64 {
             self.log_c_char_operand_x_64(name, op);
         }
 
-        CODEGEN_ASSERT!(op.cat == CategoryX64::reg || op.cat == CategoryX64::mem);
+        if !(op.cat == CategoryX64::reg || op.cat == CategoryX64::mem) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         let size = if op.cat == CategoryX64::reg {
             op.base.size()
@@ -25,7 +27,9 @@ impl AssemblyBuilderX64 {
             op.memSize
         };
 
-        CODEGEN_ASSERT!(size == SizeX64::byte || size == SizeX64::dword || size == SizeX64::qword);
+        if !(size == SizeX64::byte || size == SizeX64::dword || size == SizeX64::qword) {
+            luaur_common::LUAU_DEBUGBREAK!();
+        }
 
         self.place_rex_operand_x_64(op);
         self.place(if size == SizeX64::byte { code8 } else { code });

@@ -18,7 +18,7 @@ impl AssemblyBuilderX64 {
         } else if op.cat == CategoryX64::mem {
             code = REX_W_BIT!(op.memSize == SizeX64::qword) | REX_X(op.index) | REX_B(op.base);
         } else {
-            CODEGEN_ASSERT!(false, "No encoding for this operand combination");
+            luaur_common::LUAU_DEBUGBREAK!();
         }
 
         if code != 0 {

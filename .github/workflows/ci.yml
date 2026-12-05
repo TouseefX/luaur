@@ -77,10 +77,6 @@ jobs:
         run: |
           set -o pipefail
           cargo build --workspace --locked --message-format=short 2>&1 | tee build.log
-          grep -E "^error" build.log | head -20 | cut -c1-1800 \
-            | while IFS= read -r l; do echo "::error ::BUILD $l"; done || true
-          grep -E "^error\[|^error:" -A8 build.log | head -60 | cut -c1-1800 \
-            | while IFS= read -r l; do echo "::error ::E $l"; done || true
 
       # Mirror each rustc error into an annotation, which is readable without
       # paging through the raw log.
@@ -127,9 +123,7 @@ jobs:
         run: |
           ANSI='s/\x1b\[[0-9;]*m//g'
           cargo nextest run --workspace --locked --failure-output=immediate \
-            2>&1 | sed -e "$ANSI" | tee /tmp/raw.log > nextest.log
-          grep -E "^error" -A10 /tmp/raw.log | head -50 | cut -c1-1800 \
-            | while IFS= read -r l; do echo "::error ::NX $l"; done || true
+            2>&1 | sed -e "$ANSI" > nextest.log
 
       # Annotations are capped per step and unrelated log lines would eat the
       # budget, so match only nextest's own report lines. The full log is also

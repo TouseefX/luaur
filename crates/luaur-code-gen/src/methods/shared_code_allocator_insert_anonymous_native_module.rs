@@ -25,13 +25,12 @@ impl SharedCodeAllocator {
                 return NativeModuleRef::default();
             }
 
-            let native_module_ptr =
-                crate::records::native_module::boxed_with_code_allocation_data(
-                    self as *mut SharedCodeAllocator,
-                    &None,
-                    result,
-                    native_protos,
-                );
+            let native_module_ptr = crate::records::native_module::boxed_with_code_allocation_data(
+                self as *mut SharedCodeAllocator,
+                &None,
+                result,
+                native_protos,
+            );
 
             self.anonymous_module_count.fetch_add(1, Ordering::Relaxed);
 

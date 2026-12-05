@@ -41,13 +41,12 @@ impl SharedCodeAllocator {
                 return (NativeModuleRef::default(), false);
             }
 
-            let native_module_ptr =
-                crate::records::native_module::boxed_with_code_allocation_data(
-                    self as *mut SharedCodeAllocator,
-                    &Some(*module_id),
-                    result,
-                    native_protos,
-                );
+            let native_module_ptr = crate::records::native_module::boxed_with_code_allocation_data(
+                self as *mut SharedCodeAllocator,
+                &Some(*module_id),
+                result,
+                native_protos,
+            );
             self.identified_modules.insert(*module_id, unsafe {
                 Box::from_raw(native_module_ptr as *mut NativeModule)
             });

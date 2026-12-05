@@ -63,9 +63,7 @@ impl IrRegAllocA64 {
 
                 CODEGEN_ASSERT!(target_inst_idx != IrRegAllocA64::kInvalidInstIdx);
                 CODEGEN_ASSERT!(
-                    unsafe { &mut *self.function }.instructions[target_inst_idx as usize]
-                        .reg_a64
-                        .index()
+                    unsafe { &mut *self.function }.instructions[target_inst_idx as usize] .reg_a64 .index()
                         == reg as u8
                 );
 

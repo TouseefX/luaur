@@ -152,8 +152,8 @@ pub fn visit_vm_reg_defs_uses_t_ir_function_ir_inst(
                 // Only LOP_FASTCALL3 lowering is allowed to have third optional argument
                 if count >= 3 && op_e(inst.clone()).kind() == IrOpKind::Undef {
                     CODEGEN_ASSERT!(
-                        op_d(inst.clone()).kind() == IrOpKind::VmReg
-                            && vm_reg_op(op_d(inst.clone())) == vm_reg_op(op_c(inst.clone())) + 1
+                        op_d(inst.clone()).kind()
+                            == IrOpKind::VmReg && vm_reg_op(op_d(inst.clone())) == vm_reg_op(op_c(inst.clone())) + 1
                     );
                     visitor.use_range(vm_reg_op(op_c(inst.clone())), count);
                 } else {

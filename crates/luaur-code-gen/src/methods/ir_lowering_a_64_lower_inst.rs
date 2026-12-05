@@ -1120,9 +1120,8 @@ impl IrLoweringA64 {
                         (core::mem::offset_of!(TValue, value) as i32),
                     );
                     CODEGEN_ASSERT!(
-                        addr.kind == AddressKindA64::imm
-                            && addr.data % 4 == 0
-                            && ((addr.data + 8) as u32) / 4 <= AddressA64::kMaxOffset as u32
+                        addr.kind
+                            == AddressKindA64::imm && addr.data % 4 == 0 && ((addr.data + 8) as u32) / 4 <= AddressA64::kMaxOffset as u32
                     );
 
                     (*self.build).str(temp1, mem(addr.base, addr.data + 0));
@@ -2219,8 +2218,8 @@ impl IrLoweringA64 {
                 IrCmd::CMP_ANY => {
                     {
                         CODEGEN_ASSERT!(
-                            (*get_op_mut(inst, 0)).kind() == IrOpKind::VmReg
-                                && (*get_op_mut(inst, 1)).kind() == IrOpKind::VmReg
+                            (*get_op_mut(inst, 0)).kind()
+                                == IrOpKind::VmReg && (*get_op_mut(inst, 1)).kind() == IrOpKind::VmReg
                         );
                         let mut cond = condition_op((*get_op_mut(inst, 2)));
 
@@ -3854,9 +3853,7 @@ impl IrLoweringA64 {
 
                         CODEGEN_ASSERT!(
                             (core::mem::offset_of!(LuaNode, key) as i32)
-                                == (core::mem::offset_of!(LuaNode, key) as i32)
-                                && kOffsetOfTKeyTagNext >= 8
-                                && kOffsetOfTKeyTagNext < 16
+                                == (core::mem::offset_of!(LuaNode, key) as i32) && kOffsetOfTKeyTagNext >= 8 && kOffsetOfTKeyTagNext < 16
                         );
                         (*self.build).ldp(
                             temp1,
@@ -4025,9 +4022,8 @@ impl IrLoweringA64 {
                         // Check if we are acting not only as a guard for the size, but as a guard that offset represents an exact integer
                         if (*get_op_mut(inst, 4)).kind() != IrOpKind::Undef {
                             CODEGEN_ASSERT!(
-                                get_cmd_value_kind(
-                                    (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
-                                ) == IrValueKind::Int
+                                get_cmd_value_kind( (*self.function).inst_op((*get_op_mut(inst, 1))).cmd )
+                                    == IrValueKind::Int
                             );
                             CODEGEN_ASSERT!(!produces_dirty_high_register_bits(
                                 (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
@@ -4385,8 +4381,7 @@ impl IrLoweringA64 {
 
                         CODEGEN_ASSERT!(
                             (core::mem::offset_of!(global_State, totalbytes) as i32)
-                                == (core::mem::offset_of!(global_State, GCthreshold) as i32)
-                                    + (core::mem::size_of::<usize>() as i32)
+                                == (core::mem::offset_of!(global_State, GCthreshold) as i32) + (core::mem::size_of::<usize>() as i32)
                         );
                         let mut skip = Label::default();
                         (*self.build).ldp(
@@ -5854,8 +5849,8 @@ impl IrLoweringA64 {
                 IrCmd::JUMP_CMP_PROTOID => {
                     {
                         CODEGEN_ASSERT!(
-                            (*get_op_mut(inst, 0)).kind() == IrOpKind::Inst
-                                && (*get_op_mut(inst, 1)).kind() == IrOpKind::Constant
+                            (*get_op_mut(inst, 0)).kind()
+                                == IrOpKind::Inst && (*get_op_mut(inst, 1)).kind() == IrOpKind::Constant
                         );
                         let mut temp = self.regs.alloc_temp(KindA64::x);
                         let mut tempw = cast_reg(KindA64::w, temp);

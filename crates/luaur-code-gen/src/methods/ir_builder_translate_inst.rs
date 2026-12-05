@@ -342,8 +342,7 @@ impl IrBuilder {
                             let call_op =
                                 LuauOpcode::from(LUAU_INSN_OP(*pc.add(namecall as usize)) as u8);
                             CODEGEN_ASSERT!(
-                                call_op == LuauOpcode::LOP_CALL
-                                    || call_op == LuauOpcode::LOP_CALLFB
+                                call_op == LuauOpcode::LOP_CALL || call_op == LuauOpcode::LOP_CALLFB
                             );
                             let call = get_op_length(call_op);
                             self.cmd_skip_target = i + namecall + call;

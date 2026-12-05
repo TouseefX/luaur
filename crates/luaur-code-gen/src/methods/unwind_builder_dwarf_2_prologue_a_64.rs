@@ -11,9 +11,8 @@ impl UnwindBuilderDwarf2 {
         unsafe {
             CODEGEN_ASSERT!(stack_size % 16 == 0);
             CODEGEN_ASSERT!(
-                regs.len() >= 2
-                    && (*regs.get_unchecked(0)).index() == 29
-                    && (*regs.get_unchecked(1)).index() == 30
+                regs.len() >= 2 && (*regs.get_unchecked(0)).index()
+                    == 29 && (*regs.get_unchecked(1)).index() == 30
             );
             CODEGEN_ASSERT!((regs.len() as u32) * 8 <= stack_size);
 

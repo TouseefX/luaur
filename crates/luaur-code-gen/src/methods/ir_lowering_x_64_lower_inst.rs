@@ -3244,9 +3244,8 @@ impl IrLoweringX64 {
                 IrCmd::CMP_ANY => {
                     {
                         CODEGEN_ASSERT!(
-                            (*get_op_mut(inst, (((0) as u32) as u32))).kind() == IrOpKind::VmReg
-                                && (*get_op_mut(inst, (((1) as u32) as u32))).kind()
-                                    == IrOpKind::VmReg
+                            (*get_op_mut(inst, (((0) as u32) as u32))).kind()
+                                == IrOpKind::VmReg && (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::VmReg
                         );
                         let mut cond = condition_op((*get_op_mut(inst, 2)));
 
@@ -4964,7 +4963,8 @@ impl IrLoweringX64 {
                         // Constant tags which don't require boolean value check should've been removed in constant folding
                         CODEGEN_ASSERT!(
                             (*get_op_mut(inst, (((0) as u32) as u32))).kind() != IrOpKind::Constant
-                                || self.tag_op((*get_op_mut(inst, 0))) == lua_Type::LUA_TBOOLEAN as u8
+                                || self.tag_op((*get_op_mut(inst, 0)))
+                                    == lua_Type::LUA_TBOOLEAN as u8
                         );
 
                         let mut skip = Label::default();
@@ -5275,9 +5275,8 @@ impl IrLoweringX64 {
                             // Check if we are acting not only as a guard for the size, but as a guard that offset represents an exact integer
                             if hasIntegerCheck {
                                 CODEGEN_ASSERT!(
-                                    get_cmd_value_kind(
-                                        (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
-                                    ) == IrValueKind::Int
+                                    get_cmd_value_kind( (*self.function).inst_op((*get_op_mut(inst, 1))).cmd )
+                                        == IrValueKind::Int
                                 );
                                 CODEGEN_ASSERT!(!produces_dirty_high_register_bits(
                                     (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
@@ -5458,9 +5457,8 @@ impl IrLoweringX64 {
                             if (*get_op_mut(inst, (((4) as u32) as u32))).kind() != IrOpKind::Undef
                             {
                                 CODEGEN_ASSERT!(
-                                    get_cmd_value_kind(
-                                        (*self.function).inst_op((*get_op_mut(inst, 1))).cmd
-                                    ) == IrValueKind::Int
+                                    get_cmd_value_kind( (*self.function).inst_op((*get_op_mut(inst, 1))).cmd )
+                                        == IrValueKind::Int
                                 );
                                 CODEGEN_ASSERT!(!produces_dirty_high_register_bits(
                                     (*self.function).inst_op((*get_op_mut(inst, 1))).cmd

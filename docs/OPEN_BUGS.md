@@ -383,19 +383,25 @@ question. `integers` is the clearest case: it asserts
 `LuauIntegerType2` and `LuauIntegerLibrary` are both on at parse time. This
 group is worth re-deriving from `Flags.cpp` rather than from the subcase list.
 
-*B. Twenty-four sites hard-trap on conditions upstream never evaluates.*
+*B. 58 sites hard-trap on conditions upstream never evaluates.*
 `CODEGEN_ASSERT(expr)` is `(void)sizeof(!!(expr))` in a release build — the
-expression is not evaluated (see `CodegenCommon.h:5-11` and the note in
-`macros/codegen_assert.rs`). 58 sites were written as
-`if !(cond) { LUAU_DEBUGBREAK!() }`, which keeps the trap unconditionally;
-these are now `CODEGEN_ASSERT!` and match release behaviour. Several of them
-guard encoder *preconditions* (operand category, register size, alignment) that
-`IrRegAllocX64` is allowed to violate in ways the encoder still encodes
-correctly.
+expression is not evaluated (`CodegenCommon.h:5-11`; the note in
+`macros/codegen_assert.rs` describes the same thing). 58 sites across 37 files
+are written as `if !(cond) { LUAU_DEBUGBREAK!() }`, which keeps the trap
+unconditionally. Several guard encoder *preconditions* (operand category,
+register size, alignment) that `IrRegAllocX64` may violate in ways the encoder
+still encodes correctly, so a release build silently proceeds where this build
+would `SIGILL`.
 
-That conversion is in the tree and compiles, but **it did not by itself change
-the failure list** — `SNAPCOUNT` is byte-identical before and after. So
-group B is a fidelity fix, not yet a demonstrated cause of these six signals.
+**This was converted and then reverted.** The conversion compiled and was
+fidelity-correct, but `SNAPCOUNT` was byte-identical before and after, so it is
+not the cause of the six signals on its own and was not worth carrying across
+37 files of hand-wrapped conditions without evidence. It is recorded here so
+the next attempt starts from the finding. Two warnings for that attempt: the
+existing comment at those sites says they avoid a `assert_call_handler`
+signature mismatch, and doing the conversion by regex produced a long tail of
+rustfmt disagreements — convert mechanically from upstream and check the result
+against the failure list, not by inspection.
 
 **What is ruled out** (each checked against `release/746`, not assumed):
 `LUA_CALLINFO_NATIVE` handling throughout (`luau_execute.rs:1234`/`:1385`,

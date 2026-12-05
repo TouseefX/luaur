@@ -1382,3 +1382,41 @@ const _: () = assert!(offset_of_len == 4);
 `buffers` now gets past its first assert (`buffers.luau:41`, which failed
 with the raw-layout mismatch) and stops later in the file — the remaining
 `buffers` failure is tracked separately in §17.
+
+## 17. JIT: result count written over a stack slot's `value` pointer
+
+`literals`, `buffers` and `pcall` all die inside `traversestack`
+(`lgc.cpp:417`) with `misaligned pointer dereference: address must be a
+multiple of 0x8 but is 0x1`, and `buffers` dies with SIGILL instead (see
+below). Both are the same defect seen from two sides.
+
+What the stack actually holds at the crash:
+
+```
+slot[4] value=0x...61d0 tt=7  (buffer)  extra=1633771873 = 0x61616161 'aaaa'
+slot[5] value=0x1        tt=6  (string) extra=128
+```
+
+`0x1` is the *number of results* a C function returned (`string.gsub`
+returning one value). It has been written into the `value` half of a
+`TValue` slot, where a pointer belongs — `tt` still says "string", so the GC
+follows `0x1` as an object pointer and the alignment check fires.
+
+The trigger is narrow: removing the `for ... in pairs{...}` loop around the
+`string.gsub` call makes the crash disappear, but so does changing
+`string.gsub(prog, "\n", n)` to `string.gsub("ab", "b", "ZZ")`, and a
+reduced 122-line prefix of `literals.luau` is the smallest file that still
+reproduces it. That points at a register-allocation state that only exists
+once the surrounding code is large enough — the same shape as §15.
+
+For `buffers` the same corruption shows up as a jump into padding instead of
+a bad pointer: the fault lands on a `c4 e0 7a 10 0d ...` byte sequence, which
+decodes as a *reserved* VEX encoding (vex.map = 0), i.e. the RIP ran off the
+end of an emitted block and into bytes that are not code at all.
+
+Not yet fixed. It predates the current set of changes (`buffers` SIGILLs
+identically with the buffer-layout patch reverted, and `literals` crashes on
+the base binary at `c39322d9` once its earlier `string.len` assert is
+bypassed). The next step is to dump the JIT block around the fault and find
+which `emit_inst_call` path writes `eax` (the result count) into
+`luauReg(ra).value` instead of `luauReg(ra).tt`.

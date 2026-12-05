@@ -119,6 +119,8 @@ jobs:
           python3 scripts/check_a64_labels.py
           # Prove the checker still FAILS on the defects it exists to catch.
           python3 scripts/test_check_a64_labels.py
+          python3 scripts/check_vex_encoding.py
+          python3 scripts/test_check_vex_encoding.py
 
       # Default features: the ~5.6k translated unit tests + conformance + e2e.
       # RUST_MIN_STACK (.cargo/config.toml) and the nextest thread/timeout config

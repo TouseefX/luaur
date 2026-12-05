@@ -356,6 +356,11 @@ native mode mid-function (a fallback path clearing/never renewing
 `IrCmd`s and `CHECK_BUFFER_LEN` are implemented and `buffer.create`/`len`/
 `readi8`/`writei8` all return correct values in the same run.
 
+To reproduce both sides quickly, temporarily set
+`run_conformance::OPTIMIZATION_LEVEL` in `run_fixture` to 1 or 2 — that is how
+the O1/O2 table above was produced. Both settings are reachable from the
+`nextest` binary with no other change.
+
 That is the remaining §1b work, and it is **one fixture out of 120**. Note the
 guard change that got macOS green: the suite's vacuous-pass assertion used to
 `assert_ne!(supported, 0)`, which fails on macOS (no X64/Darwin backend) and made

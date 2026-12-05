@@ -934,7 +934,13 @@ assert((function()
 end)() == 462)
 
 -- upvalues: recursive capture
-assert((function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)() == 120)
+do
+    local f = function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end
+    local ok, err = xpcall(f, function(e) return "ERR[" .. tostring(e) .. "]" end)
+    if not ok or err ~= 120 then
+        error("PROBE940 ok=" .. tostring(ok) .. " err=" .. tostring(err), 0)
+    end
+end
 
 -- basic compound assignment
 assert((function()

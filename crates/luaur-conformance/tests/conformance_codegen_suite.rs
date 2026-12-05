@@ -171,9 +171,18 @@ fn setup_for(
     use luaur_conformance::functions::setup_native_helpers::setup_native_helpers;
 
     match name {
-        // Conformance.test.cpp wires setupNativeHelpers for these five; it is the
+        // Conformance.test.cpp wires setupNativeHelpers for these six; it is the
         // only reason `buffers`/`iter` can call is_native_if_supported at all.
-        "buffers" | "integers" | "integers_regspill" | "native" => Some(setup_native_helpers),
+        //
+        // `vector_library` is the sixth: upstream's conformance_vector_library
+        // passes `setup_native_helpers` and nothing else -- the `vector.*`
+        // library comes from the standard libraries, only the helper global is
+        // injected. Without this arm the fixture gets no setup at all and dies
+        // on its final line with "attempt to call a nil value"
+        // (`is_native_if_supported`).
+        "buffers" | "integers" | "integers_regspill" | "native" | "vector_library" => {
+            Some(setup_native_helpers)
+        }
         // Conformance.test.cpp sets up the vector helpers (and, for
         // native_userdata, the userdata remapper) alongside the native ones.
         // The interpreter suite already has faithful composites for these; reuse

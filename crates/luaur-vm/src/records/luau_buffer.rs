@@ -36,5 +36,11 @@ pub const offset_of_len: usize = core::mem::offset_of!(LuauBuffer, len);
 /// it from `offsetof` and it is 8 there too, but only because of `alignas`.
 pub const offset_of_data: usize = core::mem::offset_of!(LuauBuffer, data);
 
-const _: () = assert!(offset_of_data == 8, "LuauBuffer::data must mirror C++ alignas(8)");
-const _: () = assert!(offset_of_len == 4, "LuauBuffer::len must mirror the C++ layout");
+const _: () = assert!(
+    offset_of_data == 8,
+    "LuauBuffer::data must mirror C++ alignas(8)"
+);
+const _: () = assert!(
+    offset_of_len == 4,
+    "LuauBuffer::len must mirror the C++ layout"
+);

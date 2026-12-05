@@ -26,10 +26,8 @@ impl IrLoweringX64 {
             } else if src.kind() == IrOpKind::Inst {
                 let inst = (*self.function).inst_op(src);
                 CODEGEN_ASSERT!(get_cmd_value_kind(inst.cmd) == IrValueKind::Float);
-                (*self.build).vmovss_operand_x_64_operand_x_64(
-                    dst,
-                    OperandX64::reg(self.reg_op(src)),
-                );
+                (*self.build)
+                    .vmovss_operand_x_64_operand_x_64(dst, OperandX64::reg(self.reg_op(src)));
             } else {
                 CODEGEN_ASSERT!(false, "Unsupported instruction form");
             }

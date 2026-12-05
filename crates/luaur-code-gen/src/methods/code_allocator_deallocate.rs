@@ -2,12 +2,9 @@ use crate::functions::make_pages_not_executable_code_allocator::make_pages_not_e
 use crate::macros::codegen_assert::CODEGEN_ASSERT;
 use crate::records::code_allocation_data::CodeAllocationData;
 use crate::records::code_allocator::CodeAllocator;
-use luaur_common::FFlag;
 
 impl CodeAllocator {
     pub fn deallocate(&mut self, code_allocation_data: CodeAllocationData) {
-        CODEGEN_ASSERT!(FFlag::LuauCodegenFreeBlocks.get());
-
         if code_allocation_data.allocation_start.is_null() {
             return;
         }

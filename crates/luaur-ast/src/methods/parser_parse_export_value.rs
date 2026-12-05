@@ -209,11 +209,36 @@ impl Parser {
             return self.export_local_stat_value(stat, const_keyword_position);
         } else if luaur_common::FFlag::DebugLuauUserDefinedClasses.get()
             && self.lexer.current().r#type == Type::Name
-            && unsafe { AstName::ast_name_c_char(self.lexer.current().data.name) }
+            && (unsafe { AstName::ast_name_c_char(self.lexer.current().data.name) }
                 .operator_eq_c_char(b"class\0".as_ptr() as *const core::ffi::c_char)
+                || unsafe { AstName::ast_name_c_char(self.lexer.current().data.name) }
+                    .operator_eq_c_char(b"open\0".as_ptr() as *const core::ffi::c_char))
         {
+            // `export open class Foo` — upstream Parser.cpp:527-534.
+            let is_open = unsafe { AstName::ast_name_c_char(self.lexer.current().data.name) }
+                .operator_eq_c_char(b"open\0".as_ptr() as *const core::ffi::c_char);
             self.next_lexeme();
-            let stat = self.parse_class_stat(start, true);
+            if is_open {
+                let current = self.lexer.current();
+                if current.r#type != Type::Name
+                    || !unsafe { AstName::ast_name_c_char(current.data.name) }
+                        .operator_eq_c_char(b"class\0".as_ptr() as *const core::ffi::c_char)
+                {
+                    let exprs =
+                        self.copy_initializer_list_t::<*mut crate::records::ast_expr::AstExpr>(&[]);
+                    let stats = self.copy_initializer_list_t::<*mut AstStat>(&[]);
+                    return self.report_stat_error(
+                        *start,
+                        exprs,
+                        stats,
+                        format_args!(
+                            "Incomplete statement: expected a class definition after 'open'"
+                        ),
+                    ) as *mut AstStat;
+                }
+                self.next_lexeme(); // consume `class`
+            }
+            let stat = self.parse_class_stat(start, true, is_open);
             let class_stat = unsafe { stat as *mut crate::records::ast_stat_class::AstStatClass };
             if !class_stat.is_null() {
                 let name = unsafe { (*class_stat).name };

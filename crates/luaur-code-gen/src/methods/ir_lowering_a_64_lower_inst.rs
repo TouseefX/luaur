@@ -5301,7 +5301,8 @@ impl IrLoweringA64 {
                         (*self.build).asr(inst.reg_a64, source, amount);
                         (*self.build).b(&mut done);
 
-                        // left shift by -amount (((*self.build).set_label_label(&mut negative)) as u32);
+                        // left shift by -amount (unsigned)
+                        (*self.build).set_label_label(&mut negative);
                         (*self.build).neg(temp, amount);
                         (*self.build).lsl(inst.reg_a64, source, temp);
                         (*self.build).b(&mut done);

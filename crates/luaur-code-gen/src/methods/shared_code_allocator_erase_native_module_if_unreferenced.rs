@@ -3,7 +3,6 @@ use crate::records::native_module::NativeModule;
 use crate::records::shared_code_allocator::SharedCodeAllocator;
 use alloc::boxed::Box;
 use core::sync::atomic::Ordering;
-use luaur_common::FFlag;
 
 impl SharedCodeAllocator {
     pub fn shared_code_allocator_erase_native_module_if_unreferenced(
@@ -14,11 +13,10 @@ impl SharedCodeAllocator {
             return;
         }
 
-        if FFlag::LuauCodegenFreeBlocks.get() {
-            unsafe {
-                (*self.code_allocator)
-                    .deallocate(native_module.native_module_get_code_allocation_data());
-            }
+        // SharedCodeAllocator.cpp:290 deallocates unconditionally.
+        unsafe {
+            (*self.code_allocator)
+                .deallocate(native_module.native_module_get_code_allocation_data());
         }
 
         if let Some(module_id) = native_module.native_module_get_module_id() {

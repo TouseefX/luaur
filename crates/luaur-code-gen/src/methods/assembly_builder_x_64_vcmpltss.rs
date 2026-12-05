@@ -10,8 +10,8 @@ impl AssemblyBuilderX64 {
             src2,
             0x01,
             false,
-            0xc2,
-            0x0f,
+            0x0F,
+            0xF3,
         );
     }
 }

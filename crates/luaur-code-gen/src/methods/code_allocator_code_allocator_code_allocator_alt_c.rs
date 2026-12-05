@@ -1,7 +1,6 @@
 use crate::functions::destroy_block_unwind_info::destroy_block_unwind_info;
 use crate::macros::codegen_assert::CODEGEN_ASSERT;
 use crate::records::code_allocator::CodeAllocator;
-use luaur_common::FFlag;
 
 impl CodeAllocator {
     pub fn drop(&mut self) {
@@ -19,9 +18,8 @@ impl CodeAllocator {
             }
         }
 
-        if FFlag::LuauCodegenFreeBlocks.get() {
-            CODEGEN_ASSERT!(self.live_allocations == 0);
-        }
+        // CodeAllocator.cpp:175 is ungated.
+        CODEGEN_ASSERT!(self.live_allocations == 0);
 
         for block in &self.blocks {
             unsafe {

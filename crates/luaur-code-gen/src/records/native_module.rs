@@ -14,58 +14,30 @@ pub struct NativeModule {
     pub(crate) refcount: AtomicUsize,
     pub(crate) allocator: *mut SharedCodeAllocator,
     pub(crate) module_id: Option<ModuleId>,
-    pub(crate) module_base_address_deprecated: *const u8,
     pub(crate) code_allocation_data: CodeAllocationData,
     pub(crate) native_protos: Vec<NativeProtoExecDataPtr>,
 }
 
 impl NativeModule {
-    pub fn native_module_shared_code_allocator_optional_module_id_u8_vector_native_proto_exec_data_ptr(
-        allocator: *mut SharedCodeAllocator,
-        module_id: &Option<ModuleId>,
-        module_base_address: *const u8,
-        native_protos: Vec<NativeProtoExecDataPtr>,
-    ) -> Self {
-        use luaur_common::FFlag;
-
-        CODEGEN_ASSERT!(!FFlag::LuauCodegenFreeBlocks.get());
-        CODEGEN_ASSERT!(!allocator.is_null());
-        CODEGEN_ASSERT!(!module_base_address.is_null());
-
-        let mut result = Self {
-            refcount: AtomicUsize::new(0),
-            allocator,
-            module_id: *module_id,
-            module_base_address_deprecated: module_base_address,
-            code_allocation_data: CodeAllocationData::default(),
-            native_protos,
-        };
-
-        result
-    }
-
     pub fn native_module_shared_code_allocator_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
         allocator: *mut SharedCodeAllocator,
         module_id: &Option<ModuleId>,
         code_allocation_data: CodeAllocationData,
         native_protos: Vec<NativeProtoExecDataPtr>,
     ) -> Self {
-        use luaur_common::FFlag;
-
-        CODEGEN_ASSERT!(FFlag::LuauCodegenFreeBlocks.get());
+        // SharedCodeAllocator.cpp:44-... has no flag guard; the port's
+        // `LuauCodegenFreeBlocks` assert here was port-invented. See
+        // docs/OPEN_BUGS.md 1b-i.
         CODEGEN_ASSERT!(!allocator.is_null());
         CODEGEN_ASSERT!(!code_allocation_data.start.is_null());
 
-        let mut result = Self {
+        Self {
             refcount: AtomicUsize::new(0),
             allocator,
             module_id: *module_id,
-            module_base_address_deprecated: core::ptr::null(),
             code_allocation_data,
             native_protos,
-        };
-
-        result
+        }
     }
 
     /// Point every `NativeProtoExecDataHeader` at this module and rebase its
@@ -123,7 +95,7 @@ impl Drop for NativeModule {
 ///
 /// Upstream has the same requirement and gets it for free: `new NativeModule{..}`
 /// is a single allocation, so `this` is already the final address.
-pub unsafe fn native_module_shared_with_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr(
+pub unsafe fn boxed_with_code_allocation_data(
     allocator: *mut SharedCodeAllocator,
     module_id: &Option<ModuleId>,
     code_allocation_data: CodeAllocationData,
@@ -144,30 +116,5 @@ pub unsafe fn native_module_shared_with_optional_module_id_code_allocation_data_
     // `ptr` is the final address, so this is the first point at which the
     // headers can be pointed at the module.
     (*ptr).bind_native_protos(code_base);
-    alloc::boxed::Box::into_raw(boxed.assume_init())
-}
-
-/// Deprecated-allocation-callback twin of
-/// [`native_module_shared_with_optional_module_id_code_allocation_data_vector_native_proto_exec_data_ptr`].
-pub unsafe fn native_module_shared_with_optional_module_id_u8_vector_native_proto_exec_data_ptr(
-    allocator: *mut SharedCodeAllocator,
-    module_id: &Option<ModuleId>,
-    module_base_address: *const u8,
-    native_protos: Vec<NativeProtoExecDataPtr>,
-) -> *mut NativeModule {
-    let mut boxed = alloc::boxed::Box::<NativeModule>::new_uninit();
-    let ptr = boxed.as_mut_ptr();
-    core::ptr::write(
-        ptr,
-        NativeModule::native_module_shared_code_allocator_optional_module_id_u8_vector_native_proto_exec_data_ptr(
-            allocator,
-            module_id,
-            module_base_address,
-            native_protos,
-        ),
-    );
-    // `ptr` is the final address, so this is the first point at which the
-    // headers can be pointed at the module.
-    (*ptr).bind_native_protos(module_base_address);
     alloc::boxed::Box::into_raw(boxed.assume_init())
 }

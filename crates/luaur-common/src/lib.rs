@@ -57,7 +57,6 @@ pub fn set_all_flags(value: bool) {
     FFlag::LuauCodegenExtraTableOpts.set(value);
     FFlag::LuauCodegenFixBufferLenCheck.set(value);
     FFlag::LuauCodegenForwardRematerialize.set(value);
-    FFlag::LuauCodegenFreeBlocks.set(value);
     FFlag::LuauCodegenInteger2.set(value);
     FFlag::LuauCodegenIntegerArg3Fix.set(value);
     FFlag::LuauCodegenIntegerFastcall2k.set(value);
@@ -237,7 +236,13 @@ pub mod FFlag {
     crate::LUAU_FASTFLAGVARIABLE!(LuauAutocompleteStringSingletonIntersection);
     // Analysis/src/ExpectedTypeVisitor.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauBidirectionalInferenceBetterUnionHandling);
-    // VM/src/lvmexecute.cpp
+    // Port-only, and now inert: read by nothing, and kept only because
+    // `set_all_flags` lists it. `loadsafe.rs:572` already recorded that
+    // "`LuauCallFeedback` was retired as a VM flag" — but three call sites
+    // still consulted it, and that is what broke. All three are gone; see the
+    // comments at `luau_execute.rs:1170`/`:3623` and
+    // `ir_builder_translate_inst.rs:344`/`:650`. Delete this declaration
+    // together with its `set_all_flags` line in one change.
     crate::LUAU_FASTFLAGVARIABLE!(LuauCallFeedback);
     // Analysis/src/TypeChecker2.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCheckFunctionStatementTypes);
@@ -260,7 +265,6 @@ pub mod FFlag {
     // CodeGen/src/IrValueLocationTracking.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCodegenForwardRematerialize);
     // CodeGen/src/CodeAllocator.cpp
-    crate::LUAU_FASTFLAGVARIABLE!(LuauCodegenFreeBlocks);
     // CodeGen/src/CodeGen.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauCodegenInteger2);
     // CodeGen/src/IrTranslateBuiltins.cpp

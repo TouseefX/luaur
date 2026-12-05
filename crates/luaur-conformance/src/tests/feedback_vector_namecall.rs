@@ -38,7 +38,6 @@ fn feedback_vector_namecall() {
     use luaur_vm::enums::feedback_vector_slot_kind::FeedbackVectorSlotKind;
 
     let _emit_call_fb = ScopedFastFlag::new(&FFlag::LuauEmitCallFeedback, true);
-    let _call_fb = ScopedFastFlag::new(&FFlag::LuauCallFeedback, true);
     let _inline_threshold = ScopedFastInt::new(&FInt::LuauInlineHitsThreshold, 2);
 
     let mut fixture = FeedbackVectorFixture::new();

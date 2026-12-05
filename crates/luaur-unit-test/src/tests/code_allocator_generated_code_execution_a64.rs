@@ -47,9 +47,6 @@ fn code_allocator_generated_code_execution_a64() {
         use luaur_code_gen::records::label::Label;
         use luaur_code_gen::records::register_a_64::RegisterA64;
         use luaur_code_gen::type_aliases::mem::mem;
-        use luaur_common::FFlag;
-
-        let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
 
         let mut build = AssemblyBuilderA64::assembly_builder_a_64_bool_i32(false, 0);
 

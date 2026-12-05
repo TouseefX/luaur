@@ -25,30 +25,18 @@ pub fn init_header_functions(code_gen_context: &mut BaseCodeGenContext) -> bool 
 
     let mut code_start: *mut u8 = core::ptr::null_mut();
 
-    if luaur_common::FFlag::LuauCodegenFreeBlocks.get() {
-        code_gen_context.gate_allocation_data = code_gen_context.code_allocator.allocate(
-            build.data.as_ptr(),
-            build.data.len(),
-            build.code.as_ptr(),
-            build.code.len(),
-        );
-
-        if code_gen_context.gate_allocation_data.start.is_null() {
-            return false;
-        }
-
-        code_start = code_gen_context.gate_allocation_data.code_start;
-    } else if !code_gen_context.code_allocator.allocate_deprecated(
+    code_gen_context.gate_allocation_data = code_gen_context.code_allocator.allocate(
         build.data.as_ptr(),
         build.data.len(),
         build.code.as_ptr(),
         build.code.len(),
-        &mut code_gen_context.gate_data_deprecated,
-        &mut code_gen_context.gate_data_size_deprecated,
-        &mut code_start,
-    ) {
+    );
+
+    if code_gen_context.gate_allocation_data.start.is_null() {
         return false;
     }
+
+    code_start = code_gen_context.gate_allocation_data.code_start;
 
     unsafe {
         set_begin_offset(

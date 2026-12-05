@@ -15,9 +15,13 @@ impl AssemblyBuilderX64 {
             dst,
             src1,
             src2,
+            // Upstream: placeAvx("vroundss", dst, src1, src2, 0x0a, false,
+            // AVX_0F3A, AVX_66). 0x0a is the *opcode*, not the VEX map; the map
+            // is 0F3A and the prefix is 66. Passing the opcode as `mode` put it
+            // in the 5-bit mmmmm field and corrupted the VEX byte.
             (rounding_mode as u8 | 0x04) as u8,
             false,
-            0x0a,
+            0x3A,
             0x66,
         );
     }

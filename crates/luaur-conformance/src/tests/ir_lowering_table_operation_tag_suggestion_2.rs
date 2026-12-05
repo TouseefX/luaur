@@ -31,7 +31,6 @@ fn ir_lowering_table_operation_tag_suggestion_2() {
     use luaur_common::FFlag;
     use std::ffi::CString;
 
-    let _call_fb = ScopedFastFlag::new(&FFlag::LuauCallFeedback, true);
     let _emit_call_fb = ScopedFastFlag::new(&FFlag::LuauEmitCallFeedback, true);
 
     let mut fixture = LoweringFixture::default();

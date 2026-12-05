@@ -34,7 +34,6 @@ fn code_allocator_code_allocation_protect_data() {
     use luaur_code_gen::records::code_allocator::CodeAllocator;
     use luaur_common::FFlag;
 
-    let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
     let _protect_data = ScopedFastFlag::new(&FFlag::LuauCodegenProtectData, true);
 
     let block_size = 1024 * 1024;

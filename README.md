@@ -2,6 +2,12 @@
 
 **A faithful, line-for-line translation of [Luau](https://github.com/luau-lang/luau) — Roblox's typed Lua — from C++17 to Rust.**
 
+Faithful to Luau's **default** dialect: six opcodes are absent
+([`docs/OPEN_BUGS.md` §1a](docs/OPEN_BUGS.md)), and all six belong to features
+upstream ships behind off-by-default debug flags — `class`/`open class` and the
+`pcall` fast path. Stock 0.746 rejects `class` syntax too; the port matches that
+byte for byte, but the experimental feature set is not complete.
+
 Not bindings. Not a reimplementation. The actual Luau compiler, virtual machine, and
 type checker, ported to safe-by-default Rust and validated against Luau's **own** test
 suite: **5,347 ported unit tests pass, and all 293 upstream conformance scripts run

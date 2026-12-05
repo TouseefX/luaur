@@ -227,7 +227,10 @@ fn codegen_is_supported_on_this_target() {
     // Informational only: every fixture gates on `luau_codegen_supported()`
     // itself, so there is nothing to assert here.
     let supported = luaur_code_gen::functions::luau_codegen_supported::luau_codegen_supported();
-    eprintln!("native codegen supported on this target: {}", supported != 0);
+    eprintln!(
+        "native codegen supported on this target: {}",
+        supported != 0
+    );
 }
 
 /// One `#[test]` per fixture, so a divergence names the fixture in the CI

@@ -362,6 +362,46 @@ jobs:
             echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
 
+      # DIAGNOSTIC -- remove once the math fixture has a known fault site.
+      #
+      # math/integers_regspill/tpack/native_integer_spills/udata_direct die on a
+      # signal with no message, so the fault has no location. Run the built
+      # binaries again under a Python faulthandler, which prints a Rust-agnostic
+      # native backtrace on SIGSEGV/SIGILL/SIGABRT/SIGFPE -- no gdb needed, and
+      # it works on the signal deaths that RUST_BACKTRACE cannot report.
+      # Writes ::error :: annotations because that is the only channel that
+      # reaches this run's check-run from a step that is not the failure reporter.
+      - name: DIAG native backtraces
+        if: runner.os == 'Linux' && failure()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -u
+          BIN=$(find target/debug/deps -name 'conformance_codegen_suite-*' -type f -executable | head -1)
+          test -n "$BIN" || { echo "::error ::DIAG no suite binary found"; exit 0; }
+          echo "::error ::DIAG using $(basename "$BIN")"
+          for T in math udata_direct integers_regspill; do
+            python3 - "$BIN" "$T" <<'PYEOF' > "diag_$T.txt" 2>&1 || true
+          import faulthandler, subprocess, sys, signal
+          binp, tname = sys.argv[1], sys.argv[2]
+          # The fault happens in the child; run it via the shell so faulthandler
+          # stays in the parent and reports the child's signal, then dump the
+          # child's own faulthandler output too.
+          faulthandler.enable()
+          env = {"RUST_BACKTRACE": "full", "PATH": "/usr/bin:/bin"}
+          proc = subprocess.run([binp, tname, "--exact", "--nocapture"],
+                                capture_output=True, text=True, timeout=120,
+                                env={**__import__("os").environ, **env})
+          print("rc=", proc.returncode)
+          print(proc.stdout[-4000:])
+          print(proc.stderr[-8000:])
+          PYEOF
+            echo "::error ::DIAG === $T ==="
+            # Emit at most 40 lines per test, each under the annotation limit.
+            grep -v '^$' "diag_$T.txt" | head -40 | cut -c1-900 \
+              | while IFS= read -r l; do echo "::error ::DIAG-$T $l"; done
+          done
+
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

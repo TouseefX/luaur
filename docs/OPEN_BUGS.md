@@ -1672,3 +1672,56 @@ Note: a sweep of all other `placeAvx` helpers (49 flagged by a first-pass
 script) found no further mismatches — the port passes raw `0x0F`/`0x38`/`0x3A`
 and `0x66`/`0xF2`/`0xF3` bytes that `placeVex` normalizes to the narrow field
 encodings, which is why the naive comparison looked broken.
+
+## 24. The VEX mutation self-test pinned the buggy source text
+
+`scripts/test_check_vex_encoding.py` is a mutation test: it copies the AVX
+helpers to a temp dir, re-injects one historical defect by literal string
+replacement, and asserts the checker exits non-zero. Two of its anchors were
+written against the argument layout of the *broken* code:
+
+```python
+("vcmpltss: opcode 0xc2 in the mode slot", "..._vcmpltss.rs",
+ "            0x0F,\n            0xF3,\n", ...)
+("vcmpeqps: opcode 0xc2 in the mode slot", "..._vcmpeqps.rs",
+ "            0x0F,\n            0x00,\n", ...)
+```
+
+§23 routed both helpers through the imm8 overload, which put the opcode and a
+`false` between the predicate and the map byte, so the anchors no longer
+matched:
+
+```
+vcmpltss: opcode 0xc2 in the mode slot   *** MUTATION TARGET NOT FOUND ***
+vcmpeqps: opcode 0xc2 in the mode slot   *** MUTATION TARGET NOT FOUND ***
+```
+
+The failure surfaced as the CI step named **"Check A64 label definitions"**,
+which is misleading: that step runs four scripts, and only the VEX halves
+were red. `check_a64_labels.py` and `test_check_a64_labels.py` were green
+throughout, which is why the A64 label checks themselves looked healthy.
+
+Retarget the anchors at the current text (keeping the trailing mode/prefix
+values commented, as the broken tree had them). The injected defect is
+unchanged — opcode `0xc2` in the mode slot — so this does not weaken the
+test: the checker must still reject it.
+
+The general hazard here is that a mutation test keyed on source text becomes
+a false alarm every time the code it mutates is legitimately fixed. Anchoring
+on the trailing argument *positions* rather than exact source lines would
+survive that; anchoring on adjacent-token text does not.
+
+## Status of the Formatting job
+
+Formatting was red for longer than previously recorded. `2c3c8253` addressed
+one file (`get_native_context_offset.rs`, long match arms) but the job stayed
+red because three more files were unformatted: `luau_buffer.rs` (two
+`const _: () = assert!(...)` lines over `max_width`), `translate_builtin_math_log.rs`
+(`ir_builder` must sort before `ir_data`), and `luaopen_integer.rs` (the 44
+`use` lines were appended in registration order rather than sorted; note
+`int64_*` precedes `int_64_*` because `'6' < '_'`). All four are fixed and
+the job is green on `87810eb7`.
+
+No rustfmt could be installed in the agent sandbox, so the diff was taken
+from the CI job's own "Show required formatting diff" step, which prints
+`cargo fmt --all` output.

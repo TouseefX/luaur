@@ -113,21 +113,6 @@ pub fn set_all_flags(value: bool) {
     FFlag::LuauIntegerFastcalls.set(value);
     FFlag::LuauIntegerLibrary.set(value);
     FFlag::LuauIntegerType2.set(value);
-    // Not part of upstream's setLuauFlags list by name -- upstream iterates
-    // every non-Debug flag -- but this list is written by hand and had drifted,
-    // leaving these four off. Each gates a VM path the port implements, so a
-    // `--codegen --fflags=true` run (the suite's second invocation) reaches code
-    // it was not reaching.
-    //
-    // Deliberately NOT added: LuauCompileFastpcall and LuauCompileRefactorFeedback.
-    // They gate bytecode the port cannot execute -- LOP_FASTPCALL has no VM
-    // implementation yet (docs/OPEN_BUGS.md #1a) and RefactorFeedback switches
-    // the feedback vector to the version-13 per-slot layout. Enabling them would
-    // make the compiler emit opcodes the VM rejects.
-    FFlag::LuauCompileTableBuiltinsCreateClear.set(value);
-    FFlag::LuauLoadExplicitGcDisable.set(value);
-    FFlag::LuauOptimizeStringGsub.set(value);
-    FFlag::LuauOptimizeStringSplit.set(value);
     FFlag::LuauIterativeInstantiationQueuer.set(value);
     FFlag::LuauKnowsTheDataModel3.set(value);
     FFlag::LuauLValueCompoundAssignmentVisitLhs.set(value);
@@ -613,4 +598,3 @@ mod fastflag_timetrace_tests {
         assert_eq!(crate::FFlag::DebugLuauTimeTracing.get(), true);
     }
 }
-

@@ -365,6 +365,18 @@ jobs:
             echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
 
+      # Per-failing-test reason, in its own step because GitHub caps annotations
+      # per step and the reporter step's budget is already spent on SNAP/SITES.
+      # Without this a signal death comes back as a bare kind with no message;
+      # with it, a FAIL reports the exact fixture line (e.g. gc.luau:54).
+      - name: Report failure reasons
+        if: runner.os == 'Linux' && failure()
+        shell: bash
+        run: |
+          test -f snap.txt || exit 0
+          grep -E "^TEST " snap.txt | cut -c1-900 \
+            | while IFS= read -r l; do echo "::error ::$l"; done || true
+
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

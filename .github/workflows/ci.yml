@@ -237,6 +237,36 @@ jobs:
           python3 reason.py >> snap.txt 2>&1 || true
           grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
             | while IFS= read -r l; do echo "::error ::$l"; done
+          # Which assertion *site* killed the process. `test_assertion_handler`
+          # prints "<file>:<line>: Failure: Assertion failed: <expr>" to stderr
+          # just before LUAU_DEBUGBREAK traps, so the information is already in
+          # the log -- it was simply never aggregated. A SIGTRAP/SIGILL with no
+          # site named is undiagnosable; this makes every trap self-identifying.
+          # One annotation for all of them, to stay well inside the 13 budget.
+          cat > sites.py <<'PYEOF'
+          import re, collections
+          ## Multiset of assertion sites, most frequent first.
+          pat = re.compile(r"^(\S+\.rs):(\d+): Failure: Assertion failed: (.*)$")
+          hits = collections.Counter()
+          for line in open("nextest.log", errors="replace"):
+              t = line.strip()
+              m = pat.match(t)
+              if m:
+                  hits["%s:%s %s" % (
+                      m.group(1).rsplit("/", 1)[-1],
+                      m.group(2),
+                      m.group(3).strip()[:90],
+                  )] += 1
+          if not hits:
+              print("SITES none")
+          else:
+              print("SITES n=%d distinct=%d" % (sum(hits.values()), len(hits)))
+              for k, c in hits.most_common(30):
+                  print("SITES %4d x %s" % (c, k))
+          PYEOF
+          python3 sites.py > sites.txt 2>&1 || true
+          grep "^SITES" sites.txt | cut -c1-900 | head -32 \
+            | while IFS= read -r l; do echo "::error ::$l"; done
 
           # One line per failing test naming *why* it failed. The reason is the
           # Lua-level message just below the test's panic line (e.g.

@@ -23,21 +23,7 @@ static mut OWNED_STANDALONE_CONTEXTS: [*mut c_void; 64] = [core::ptr::null_mut()
 /// Must not be called concurrently from multiple threads for the same slot;
 /// `create` is a setup-time call, matching the C++ contract.
 pub unsafe fn register_owned_standalone_context(context: *mut c_void) {
-    static mut HIGH_WATER: usize = 0;
-    static mut TOTAL: usize = 0;
     let table = core::ptr::addr_of_mut!(OWNED_STANDALONE_CONTEXTS);
-    unsafe {
-        TOTAL += 1;
-        let live = (*table).iter().filter(|s| !s.is_null()).count();
-        if live + 1 > HIGH_WATER {
-            HIGH_WATER = live + 1;
-            eprintln!(
-                "REGISTER_HW: live={} total={}",
-                HIGH_WATER,
-                TOTAL
-            );
-        }
-    }
     for slot in unsafe { (*table).iter_mut() } {
         if slot.is_null() {
             *slot = context;
@@ -46,7 +32,6 @@ pub unsafe fn register_owned_standalone_context(context: *mut c_void) {
     }
     // More than 64 live standalone contexts: leak rather than free someone
     // else's context. Reachable only by creating 64+ states without closing.
-    eprintln!("REGISTER_OVERFLOW: table full");
     luaur_common::LUAU_ASSERT!(false);
 }
 

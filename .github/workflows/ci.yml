@@ -376,17 +376,6 @@ jobs:
           test -f snap.txt || exit 0
           grep -E "^TEST " snap.txt | cut -c1-900 \
             | while IFS= read -r l; do echo "::error ::$l"; done || true
-          # reason.py only picks up fixture-shaped lines; dump the raw region
-          # around each signal recap so the real message shape is visible
-          # instead of guessed at.
-          LN=$(grep -n "integers_regspill" nextest.log | tail -1 | cut -d: -f1)
-          if [ -n "$LN" ]; then
-            S=$((LN > 25 ? LN - 25 : 1))
-            sed -n "${S},$((LN + 3))p" nextest.log | sed -e 's/\x1b\[[0-9;]*m//g' \
-              | cut -c1-260 | head -28 \
-              | while IFS= read -r l; do echo "::error ::RAW $l"; done
-          fi
-
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

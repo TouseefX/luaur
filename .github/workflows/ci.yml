@@ -204,17 +204,31 @@ jobs:
               r" \[.*?\] \(\s*\d+/\d+\) (\S+) (\S+)$"
           )
           seen_kind = set()
+          ## A signal death reports no test name of its own, so carry the most
+          ## recent "START"/"PASS"/"FAIL" line's name and attribute the signal
+          ## to it. Without this a SIGTRAP is only traceable to a whole binary.
+          running = None
+          run_re = re.compile(r"^\s+(?:PASS|FAIL|START|SIG[A-Z]+|ABORT|TIMEOUT|LEAK)\b.*?\) (\S+) (\S+)$")
           for line in open("nextest.log", errors="replace"):
-              m = kind_re.match(line.rstrip())
+              raw = line.rstrip()
+              mrun = run_re.match(raw)
+              if mrun:
+                  running = (mrun.group(1), mrun.group(2))
+              m = kind_re.match(raw)
               if not m:
                   continue
               kind, binary, name = m.groups()
+              ## The summary recap repeats entries; also prefer the running
+              ## test when the signal line carries no distinct name.
+              if name.endswith("::") or name == binary.rsplit("::", 1)[-1]:
+                  if running and running[0] == binary:
+                      name = running[1]
               if (binary, name) in seen_kind:
                   continue
               seen_kind.add((binary, name))
               kinds[kind] = kinds.get(kind, 0) + 1
               if kind != "FAIL":
-                  broken.append({"kind": kind, "test": name})
+                  broken.append({"kind": kind, "test": "%s [%s]" % (name, binary)})
           print("SNAPKINDS " + json.dumps(kinds))
           for rec in broken:
               print("SNAPBROKEN " + json.dumps(rec))

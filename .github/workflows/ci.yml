@@ -376,6 +376,34 @@ jobs:
           test -f snap.txt || exit 0
           grep -E "^TEST " snap.txt | cut -c1-900 \
             | while IFS= read -r l; do echo "::error ::$l"; done || true
+          # reason.py only picks up lines shaped like fixture errors, so a
+          # SIGABRT whose message is at the end of captured stderr shows as a
+          # bare kind. Surface the last non-empty stderr line before each
+          # signal recap instead.
+          python3 - > reasons.txt <<'PYEOF' || true
+          import re
+          sig = re.compile(r"^\s+(SIGILL|SIGSEGV|SIGTRAP|SIGABRT|SIGBUS)\s+\[")
+          tail = re.compile(r"^\s*[^\s].{0,160}$")
+          buf, out = [], {}
+          for line in open("nextest.log", errors="replace"):
+              t = line.rstrip()
+              m = sig.match(t)
+              if m:
+                  for cand in reversed(buf):
+                      c = cand.strip()
+                      if not c or c.startswith(("Running", "stdout", "thread", "----")):
+                          continue
+                      out.setdefault(t.split()[-1], c[:200])
+                      break
+                  buf = []
+                  continue
+              if tail.match(t):
+                  buf.append(t)
+          for name, why in out.items():
+              print("WHY %s %s" % (name, why))
+          PYEOF
+          grep -E "^WHY " reasons.txt | cut -c1-900 \
+            | while IFS= read -r l; do echo "::error ::$l"; done || true
 
       - name: Upload nextest log
         if: failure()

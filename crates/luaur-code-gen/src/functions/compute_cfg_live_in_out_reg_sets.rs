@@ -75,8 +75,7 @@ pub fn compute_cfg_live_in_out_reg_sets(function: &mut IrFunction) {
             if succ_rs.vararg_seq {
                 CODEGEN_ASSERT!(
                     !function.cfg.out[block_idx as usize].vararg_seq
-                        || function.cfg.out[block_idx as usize].vararg_start
-                            == succ_rs.vararg_start
+                        || function.cfg.out[block_idx as usize].vararg_start == succ_rs.vararg_start
                 );
 
                 function.cfg.out[block_idx as usize].vararg_seq = true;

@@ -2221,8 +2221,7 @@ impl IrLoweringA64 {
                     {
                         CODEGEN_ASSERT!(
                             (*get_op_mut(inst, 0)).kind() == IrOpKind::VmReg
-                                && (*get_op_mut(inst, 1)).kind()
-                                    == IrOpKind::VmReg
+                                && (*get_op_mut(inst, 1)).kind() == IrOpKind::VmReg
                         );
                         let mut cond = condition_op((*get_op_mut(inst, 2)));
 
@@ -2418,8 +2417,7 @@ impl IrLoweringA64 {
                             if (*get_op_mut(inst, 2)).kind() == IrOpKind::Constant {
                                 CODEGEN_ASSERT!(
                                     self.int_op((*get_op_mut(inst, 2))) == 0
-                                        || self.int_op((*get_op_mut(inst, 2)))
-                                            == 1
+                                        || self.int_op((*get_op_mut(inst, 2))) == 1
                                 );
                                 (*self.build).cmp(
                                     self.reg_op((*get_op_mut(inst, 3))),
@@ -2428,8 +2426,7 @@ impl IrLoweringA64 {
                             } else if (*get_op_mut(inst, 3)).kind() == IrOpKind::Constant {
                                 CODEGEN_ASSERT!(
                                     self.int_op((*get_op_mut(inst, 3))) == 0
-                                        || self.int_op((*get_op_mut(inst, 3)))
-                                            == 1
+                                        || self.int_op((*get_op_mut(inst, 3))) == 1
                                 );
                                 (*self.build).cmp(
                                     self.reg_op((*get_op_mut(inst, 2))),
@@ -3686,8 +3683,7 @@ impl IrLoweringA64 {
                         // Constant tags which don't require boolean value check should've been removed in constant folding
                         CODEGEN_ASSERT!(
                             (*get_op_mut(inst, 0)).kind() != IrOpKind::Constant
-                                || self.tag_op((*get_op_mut(inst, 0)))
-                                    == LUA_TBOOLEAN
+                                || self.tag_op((*get_op_mut(inst, 0))) == LUA_TBOOLEAN
                         );
 
                         let mut fresh = Label::default(); // used when guard aborts execution or jumps to a VM exit
@@ -5858,8 +5854,7 @@ impl IrLoweringA64 {
                     {
                         CODEGEN_ASSERT!(
                             (*get_op_mut(inst, 0)).kind() == IrOpKind::Inst
-                                && (*get_op_mut(inst, 1)).kind()
-                                    == IrOpKind::Constant
+                                && (*get_op_mut(inst, 1)).kind() == IrOpKind::Constant
                         );
                         let mut temp = self.regs.alloc_temp(KindA64::x);
                         let mut tempw = cast_reg(KindA64::w, temp);

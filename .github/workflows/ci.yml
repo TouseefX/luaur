@@ -382,7 +382,14 @@ jobs:
             --test conformance_codegen_suite --no-fail-fast math -- \
             --exact --nocapture > /tmp/m.txt 2>&1 || true
           say "rc=$? bytes=$(wc -c < /tmp/m.txt)"
-          head -40 /tmp/m.txt | while IFS= read -r l; do say "|$l"; done
+          # The crash section is at the END of a log that starts with a full
+          # rebuild; grep for it rather than emitting the head.
+          grep -nE "SIGSEGV|SIGILL|SIGABRT|signal:|panicked|Running |FAIL|try: " \
+            /tmp/m.txt | tail -12 | cut -c1-300 \
+            | while IFS= read -r l; do say "hit|$l"; done
+          say "--- tail ---"
+          tail -15 /tmp/m.txt | cut -c1-300 \
+            | while IFS= read -r l; do say "tail|$l"; done
 
       - name: Upload nextest log
         if: failure()

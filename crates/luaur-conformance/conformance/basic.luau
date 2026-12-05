@@ -934,7 +934,12 @@ assert((function()
 end)() == 462)
 
 -- upvalues: recursive capture
-assert((function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)() == 120)
+do
+    local r = (function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)()
+    local nat = is_native_if_supported()
+    local ok = pcall(function() return r == 120 end)
+    error(string.format("PROBE940 r=%s nat=%s ok=%s", tostring(r), tostring(nat), tostring(ok)), 0)
+end
 
 -- basic compound assignment
 assert((function()

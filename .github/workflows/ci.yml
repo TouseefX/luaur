@@ -374,19 +374,15 @@ jobs:
         run: |
           set +e
           say() { echo "::error ::DIAG $*"; }
-          # The first match under target/ was a stale build-script artifact; the
-          # suite nextest actually runs lives in target/debug/deps. Prefer it.
-          for PAT in 'target/debug/deps/conformance_codegen_suite-*' \
-                     'target/debug/build/*/out/conformance_codegen_suite-*'; do
-            for CAND in $PAT; do
-              [ -f "$CAND" ] && [ -x "$CAND" ] && BIN=$CAND
-            done
-          done
-          say "bin=[$BIN]"
-          [ -z "$BIN" ] && { say "no binary"; exit 0; }
-          "$BIN" math --exact --nocapture > /tmp/m.txt 2>&1
-          say "math rc=$? bytes=$(wc -c < /tmp/m.txt)"
-          head -30 /tmp/m.txt | while IFS= read -r l; do say "math|$l"; done
+          # Deps libraries in this workspace are NOT executable, so -x finds
+          # nothing. nextest runs them through a loader; `cargo nextest run`
+          # also accepts a filter, so just use that -- it is the same binary the
+          # failing step used, and it avoids guessing at paths.
+          cargo nextest run --locked -p luaur-conformance \
+            --test conformance_codegen_suite --no-fail-fast math --exact \
+            --nocapture > /tmp/m.txt 2>&1
+          say "rc=$? bytes=$(wc -c < /tmp/m.txt)"
+          head -40 /tmp/m.txt | while IFS= read -r l; do say "|$l"; done
 
       - name: Upload nextest log
         if: failure()

@@ -9,6 +9,7 @@ use crate::records::ir_data::k_invalid_inst_idx;
 use crate::records::ir_inst::IrInst;
 use crate::records::ir_value_location_tracking::IrValueLocationTracking;
 use crate::records::value_restore_location::ValueRestoreLocation;
+use luaur_common::FFlag;
 
 impl IrValueLocationTracking {
     pub fn after_inst_lowering(&mut self, inst: &mut IrInst, inst_idx: u32) {
@@ -63,12 +64,7 @@ impl IrValueLocationTracking {
             IrCmd::NUM_TO_UINT | IrCmd::NUM_TO_INT => {
                 let arg = op_a(inst);
 
-                // Unconditional upstream (IrValueLocationTracking.cpp:478):
-                // the port invented a flag for this branch; it does not exist
-                // in 0.746, and the rematerialization it gates is what keeps a
-                // NUM_TO_INT's double owner restorable. Left gated, the
-                // interpreter/JIT values diverge on integer-heavy code.
-                if arg.kind() == IrOpKind::Inst {
+                if FFlag::LuauCodegenForwardRematerialize.get() && arg.kind() == IrOpKind::Inst {
                     let function = unsafe { &mut *self.function };
                     let owner_loc = function.find_restore_location_u32_bool(arg.index(), true);
 

@@ -21,23 +21,7 @@ impl IrValueLocationTracking {
             let existing_loc = function.find_restore_location_u32_bool(hint.inst_idx, false);
 
             if existing_loc.op.kind() != IrOpKind::None {
-                if existing_loc.lazy {
-                    // Remove previous association for the same value
-                    // (IrValueLocationTracking.cpp:395-400). Without this the
-                    // old register keeps pointing at `hint.inst_idx` while
-                    // `vm_reg_dependent[old reg]` still names its chained
-                    // instruction, and `record_restore_op` then trips the
-                    // "dependent value has to be cleared" invariant for the
-                    // *new* register.
-                    let prev_reg = vm_reg_op(existing_loc.op) as usize;
-
-                    if self.vm_reg_value[prev_reg] == hint.inst_idx {
-                        self.vm_reg_value[prev_reg] = k_invalid_inst_idx;
-                    }
-                } else {
-                    // Location has materialized and can no longer be updated
-                    return;
-                }
+                return;
             }
 
             if reg > self.max_reg {

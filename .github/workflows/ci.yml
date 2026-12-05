@@ -265,14 +265,6 @@ jobs:
       # making a real formatting break look like an infrastructure error
       # (and vice versa). Everything here is best-effort; the `--check`
       # step above owns the pass/fail.
-      - name: TEMP fmt delta
-        if: failure()
-        continue-on-error: true
-        run: |
-          cargo fmt --all 2>/dev/null || true
-          git --no-pager diff -U0 | grep -E '^[+-]' | grep -v '^[+-][+-][+-]' | head -30 > /tmp/o.txt || true
-          while IFS= read -r l; do echo "::error ::$l"; done < /tmp/o.txt
-
       - name: Show required formatting diff
         if: failure()
         continue-on-error: true

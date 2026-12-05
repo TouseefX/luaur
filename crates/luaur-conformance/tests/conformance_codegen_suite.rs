@@ -194,13 +194,9 @@ fn setup_for(
         "native_types" => Some(setup_native_types),
         "pcall" => Some(conformance_p_call_setup::conformance_p_call_setup),
         "tables" => Some(conformance_tables_setup::conformance_tables_setup),
-        "tmerror" => {
-            Some(conformance_tag_method_error_setup::conformance_tag_method_error_setup)
-        }
+        "tmerror" => Some(conformance_tag_method_error_setup::conformance_tag_method_error_setup),
         "types" => Some(conformance_types_setup::conformance_types_setup),
-        "userdata" => {
-            Some(conformance_userdata_setup::conformance_userdata_setup)
-        }
+        "userdata" => Some(conformance_userdata_setup::conformance_userdata_setup),
         "udata_direct" => {
             Some(
                 conformance_userdata_direct_access_setup::conformance_userdata_direct_access_setup,

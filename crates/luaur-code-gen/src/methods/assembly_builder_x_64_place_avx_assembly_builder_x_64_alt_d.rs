@@ -19,7 +19,10 @@ impl AssemblyBuilderX64 {
         // while this invocation produces &str from stringify!(...).
         CODEGEN_ASSERT!(dst.cat == crate::enums::category_x_64::CategoryX64::reg);
         CODEGEN_ASSERT!(src1.cat == crate::enums::category_x_64::CategoryX64::reg);
-        CODEGEN_ASSERT!(src2.cat == crate::enums::category_x_64::CategoryX64::reg || src2.cat == crate::enums::category_x_64::CategoryX64::mem);
+        CODEGEN_ASSERT!(
+            src2.cat == crate::enums::category_x_64::CategoryX64::reg ||
+            src2.cat == crate::enums::category_x_64::CategoryX64::mem
+        );
 
         if self.log_text {
             // C++ `placeAvx(..., imm8, ...)` logs `imm8` as a trailing operand

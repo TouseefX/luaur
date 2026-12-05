@@ -12,7 +12,10 @@ impl AssemblyBuilderX64 {
         code8: u8,
         code: u8,
     ) {
-        CODEGEN_ASSERT!(lhs.cat == CategoryX64::reg && (rhs.cat == CategoryX64::reg || rhs.cat == CategoryX64::mem));
+        CODEGEN_ASSERT!(
+            lhs.cat == CategoryX64::reg && (rhs.cat == CategoryX64::reg ||
+            rhs.cat == CategoryX64::mem)
+        );
 
         let size = if rhs.cat == CategoryX64::reg {
             rhs.base.size()
@@ -21,7 +24,12 @@ impl AssemblyBuilderX64 {
         };
         CODEGEN_ASSERT!(lhs.base.size() == size);
 
-        CODEGEN_ASSERT!(size == SizeX64::byte || size == SizeX64::word || size == SizeX64::dword || size == SizeX64::qword);
+        CODEGEN_ASSERT!(
+            size == SizeX64::byte ||
+            size == SizeX64::word ||
+            size == SizeX64::dword ||
+            size == SizeX64::qword
+        );
 
         if size == SizeX64::word {
             self.place(0x66);

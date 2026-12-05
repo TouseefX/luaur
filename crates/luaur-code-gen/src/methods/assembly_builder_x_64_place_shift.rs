@@ -22,7 +22,10 @@ impl AssemblyBuilderX64 {
         };
 
         CODEGEN_ASSERT!(lhs.cat == CategoryX64::reg || lhs.cat == CategoryX64::mem);
-        CODEGEN_ASSERT!(rhs.cat == CategoryX64::imm || (rhs.cat == CategoryX64::reg && rhs.base == cl));
+        CODEGEN_ASSERT!(
+            rhs.cat == CategoryX64::imm ||
+            (rhs.cat == CategoryX64::reg && rhs.base == cl)
+        );
 
         let size = lhs.base.size();
 

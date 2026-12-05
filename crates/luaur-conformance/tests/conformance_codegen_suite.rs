@@ -198,9 +198,7 @@ fn setup_for(
         "types" => Some(conformance_types_setup::conformance_types_setup),
         "userdata" => Some(conformance_userdata_setup::conformance_userdata_setup),
         "udata_direct" => {
-            Some(
-                conformance_userdata_direct_access_setup::conformance_userdata_direct_access_setup,
-            )
+            Some(conformance_userdata_direct_access_setup::conformance_userdata_direct_access_setup)
         }
         _ => None,
     }

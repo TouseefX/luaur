@@ -192,55 +192,25 @@ fn run_fixture(name: &str, codegen: bool) {
 
     let _flags = apply_flags(name);
 
-    // EXPERIMENT: probe both optimization levels.
-    unsafe {
-        luaur_conformance::functions::run_conformance::OPTIMIZATION_LEVEL = 1;
-    }
-    let r1 = std::panic::catch_unwind(|| unsafe {
-        run_one(name);
-    });
-    unsafe {
-        luaur_conformance::functions::run_conformance::OPTIMIZATION_LEVEL = 2;
-    }
-    let r2 = std::panic::catch_unwind(|| unsafe {
-        run_one(name);
-    });
-    let describe = |r: Result<(), Box<dyn std::any::Any + Send>>| match r {
-        Ok(()) => "pass".to_string(),
-        Err(e) => {
-            let s = e
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
-                .unwrap_or_else(|| "?".to_string());
-            format!("FAIL: {s}")
-        }
-    };
-    eprintln!(
-        "PROBE {name}\n  O1 {}\n  O2 {}",
-        describe(r1),
-        describe(r2)
-    );
-    return;
-
-}
-
-unsafe fn run_one(name: &str) {
     let dir = source_dir();
     std::env::set_var("LUAU_CONFORMANCE_SOURCE_DIR", &dir);
 
     let file = format!("{name}.luau");
     let cname = CString::new(file.clone()).expect("fixture name contains nul");
 
-    runConformance(
-        cname.as_ptr(),
-        setup_for(name),
-        None,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        false,
-        core::ptr::null_mut(),
-    );
+    // `skip_codegen = false`: codegen is decided by `CODEGEN`, exactly as
+    // upstream's `--codegen` works.
+    unsafe {
+        runConformance(
+            cname.as_ptr(),
+            setup_for(name),
+            None,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            false,
+            core::ptr::null_mut(),
+        );
+    }
 }
 
 /// The whole point of this binary is that codegen actually runs. If it is

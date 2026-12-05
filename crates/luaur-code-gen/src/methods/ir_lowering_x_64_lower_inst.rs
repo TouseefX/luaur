@@ -1361,12 +1361,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
 
@@ -1438,13 +1436,11 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRdx.take(RegisterX64::rdx);
                         let mut tempB = ScopedRegX64 {
                             owner: &mut self.regs,
@@ -1503,12 +1499,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
 
@@ -1543,12 +1537,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
                         let mut tempB = ScopedRegX64 {
@@ -1622,12 +1614,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
 
@@ -1851,13 +1841,11 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRdx.take(RegisterX64::rdx);
                         let mut tempB = ScopedRegX64 {
                             owner: &mut self.regs,

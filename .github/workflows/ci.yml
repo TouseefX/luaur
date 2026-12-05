@@ -138,6 +138,23 @@ jobs:
           cargo nextest run --workspace --locked --failure-output=immediate \
             2>&1 | sed -e "$ANSI" > nextest.log
 
+      # Temporary: the math fixture SIGSEGVs with no usable report. Capture a
+      # real backtrace from the crashing binary so the fault has a location
+      # instead of being guessed at. Diagnostic only; removed once understood.
+      - name: DIAG backtrace for crashing fixtures
+        if: runner.os == 'Linux' && always()
+        continue-on-error: true
+        run: |
+          set -x
+          BIN=$(find target/debug/deps -name 'conformance_codegen_suite-*' -type f -executable | head -1)
+          echo "BIN=$BIN"
+          for T in math integers_regspill tpack native_integer_spills udata_direct vector; do
+            echo "===== $T ====="
+            RUST_BACKTRACE=full gdb -q -batch \
+              -ex run -ex 'bt 45' -ex 'info registers rip' \
+              --args "$BIN" "$T" --exact --nocapture 2>&1 | tail -80
+          done
+
       # Annotations are capped per step and unrelated log lines would eat the
       # budget, so match only nextest's own report lines. The full log is also
       # uploaded so it can be inspected without the Actions web UI.

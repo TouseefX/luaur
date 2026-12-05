@@ -1420,3 +1420,44 @@ the base binary at `c39322d9` once its earlier `string.len` assert is
 bypassed). The next step is to dump the JIT block around the fault and find
 which `emit_inst_call` path writes `eax` (the result count) into
 `luauReg(ra).value` instead of `luauReg(ra).tt`.
+
+### 17a. Narrowing done so far
+
+The 122-line `literals` prefix disassembles with `--codegenasm` as:
+
+```
+FASTCALL 1 L0
+.L23:                                   ; bb_fallback_1
+ ...
+ mov         rax,qword ptr [r13+0248h]  ; luauF_table[1] == table.insert
+ call        rax
+ test        eax,eax
+ jl          .L25
+ mov         rax,qword ptr [r15+020h]   ; emitUpdateBase
+ mov         rax,qword ptr [rax+010h]
+ mov         qword ptr [r15+8],rax
+.L26:
+L0: CALL R1 0 -1                        ; emitInstCall ra=R1 nparams=0 nresults=-1
+ ...
+ call        qword ptr [r13+01C8h]      ; callEpilogC, taken because nresults==-1
+```
+
+`NativeContext` slots were confirmed against the emitted constants:
+`callProlog`=0x1C0, `callEpilogC`=0x1C8, `callFallback`=0x1E0, `getImport`=0x1D8,
+`executeGETTABLEKS`=0x1F8, `executeSETTABLEKS`=0x200, `executeSETLIST`=0x210,
+`luauF_table`=0x240 (so `luauF_table[1]` = 0x248).
+
+The suspicious call is `L0: CALL R1 0 -1` — `dostring(x)` does
+`return assert(loadstring(x))()`, so `ra=R1` holds the *result of `assert`*
+and `nparams=0`. In the VM `LOP_CALL` recomputes `L->top = ra + 1` before the
+call; the JIT instead passes `argtop = ra + 1 + nparams` to `callProlog`.
+When `nparams` is a constant that is exactly the same thing, but the
+`nresults == LUA_MULTRET` epilogue then restores `L->top = cip->top` rather
+than to `res`, which is where the stray value count can survive into the
+parent frame.
+
+`emit_inst_call.rs` matches `emitInstCall` in EmitInstructionX64.cpp
+line-for-line (both branches, both `nresults==0/1` special cases), so the
+divergence is upstream of it — most likely in `translateFastCallN`'s
+fallback block, which is the one place that emits `IrCmd::CALL` with
+`nparams` derived from something other than `LUAU_INSN_B(call) - 1`.

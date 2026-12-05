@@ -443,7 +443,65 @@ should stay out until the underlying work lands:
 Plus `LuauExportValueSyntax` / `LuauExportValueTypecheck`, which are known to
 mis-compile an upvalue register (see their declarations).
 
-**Where to start next.** Not with flags — that avenue is now measured and closed.
+### 0. What a full nextest log established (do not re-derive)
+
+A complete `nextest.log` (58k lines) was read directly. It supersedes every
+figure earlier in this file, all of which were reconstructed from annotations.
+
+**The counts are 15 failures and 6 signal deaths** — 3 `SIGTRAP` (`math`,
+`tpack`, `native_integer_spills`) and 3 `SIGILL` (`vector`, `vector_library`,
+`udata_direct`). Earlier "30/6/6" figures were the recap-block double-count
+described above.
+
+**Signals carry no test name in nextest's own output.** The signal line reads
+`SIGTRAP [ 0.43s] ( 657/5802) <binary> <name>` where `<name>` is the *binary's*
+last path segment, not the test. `summarize.py` must carry the preceding
+`PASS`/`FAIL`/`START` line's name forward, which it now does.
+
+**Every codegen assert already reports its site** via `assert_call_handler`
+(`LUAU_ASSERT failed: <expr> (<file>:<line>)`). `SITES` now aggregates those.
+There are exactly three, and none is a `CODEGEN_ASSERT` in the 58-site group B:
+
+| site | tests | nature |
+| --- | --- | --- |
+| `ir_value_location_tracking_record_restore_op.rs` (`vm_reg_dependent == k_invalid_inst_idx`) | `integers`, `integers_regspill`, `native_integer_spills`, `tpack` | **pre-existing**, present in the 0.746 reference log too |
+| `scoped_reg_x_64_alloc.rs:10` (`self.reg == noreg`) | `math` | double-alloc of a scoped register |
+| `assembly_builder_a_64_finalize.rs:14` (label never set) | 2 SIGILLs | a jump to a label that `set_label` never defined |
+
+Upstream compiles all three asserts out in release (`CODEGEN_ASSERT` is
+`(void)sizeof(!!(expr))`), so C++ never evaluates them. The Rust port runs
+nextest in the debug profile, so `LUAU_ASSERTENABLED` is true and every one is
+live. **That asymmetry is the single biggest structural difference between this
+suite and the reference run** and is not itself a bug.
+
+**Fixed, confirmed by the same log:**
+
+- `parse_integer_64` never stripped the trailing `'i'` or the `0x` prefix
+  before `from_str_radix`, unlike its 32-bit sibling (which carried the fix and
+  a comment explaining it). Every hex and binary integer literal reported
+  "Malformed integer". This is why `integers` and `integers_regspill` failed at
+  their first literal.
+- `loadsafe.rs` read the version-12+ inlinable cost with `read_var_int` (32-bit)
+  where upstream uses `readVarInt64` — `Proto::cost` is `uint64_t`. The 32-bit
+  reader panics (`attempt to shift left with overflow`) once a cost needs a
+  fifth continuation byte.
+
+**Dead end, reverted, do not retry without a way to debug locally.**
+`LuauCodegenForwardRematerialize` gates three sites that are unconditional in
+upstream 0.746 (the flag **does not exist there**). Removing the gates is
+faithful and made the `vm_reg_dependent` assert fire on `integers` and
+`integers_regspill` — which is the assert *working*, since the port reaches a
+state upstream cannot. But the root cause was not found: both writes to
+`vm_reg_dependent` are already correctly paired with `invalidate_restore_op`,
+and `process_store_location_hint` was (correctly) restored to upstream's
+"remove previous association" branch with no change in result. With 7 SIGTRAPs
+against 3, the removal is strictly worse and was reverted. The flag's existence
+is still a fidelity bug worth fixing *together with* whatever leaves a stale
+dependent entry.
+
+**Where to start next.** Not with flags — that avenue is now measured and closed. The next concrete step is the 2 SIGILLs from `assembly_builder_a_64_finalize.rs:14`, which is upstream-identical code and therefore a genuine label bug: a branch to a label that is never `set_label`'d. `scoped_reg_x_64_alloc.rs:10` (`math`) is a narrow second target — a `ScopedRegX64` allocated twice without `free`/`release`.
+
+Earlier framing, still accurate:
 The six hard signals (`math`, `native_integer_spills`, `tpack` SIGTRAP;
 `udata_direct`, `vector`, `vector_library` SIGILL) are a separate problem from
 the 15 assertion failures and are the more tractable of the two, because a trap

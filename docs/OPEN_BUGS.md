@@ -342,76 +342,73 @@ newly-enabled suite could reach.
 
 ### Current state of the codegen run
 
-`cargo nextest run --workspace`: **one codegen fixture fails per run, and which
-one fails changes between runs.** Formatting and macOS are green.
+**15 of the codegen fixtures fail on every run, in a fixed order.** Not one, and
+not a different one each time. `buffers`, `basic`, `coroutine`, `coverage`,
+`integers`, `integers_regspill`, `literals`, `native`, `ndebug_upvalues`, `gc`,
+`pm`, `strings`, `tables`, `types`, `pcall` — plus hard signals on `math`,
+`native_integer_spills`, `tpack` (SIGTRAP) and `udata_direct`, `vector`,
+`vector_library` (SIGILL).
 
-This section used to say `buffers` was the single remaining failure at
-`buffers.luau:41`. That was wrong. The assertion is not deterministic: the same
-commit has failed `buffers`, `basic` and `coroutine` in successive runs, and a
-single-threaded run (`--test-threads=1`, since reverted) still failed. Thread
-interference is therefore ruled out; the nondeterminism is in-process.
+Two earlier readings in this file were wrong, and both came from the same
+mistake:
 
-The first real defect found while chasing it was **not** in the JIT at all:
-`setup_for` was missing upstream's per-fixture setup functions, so `coverage`
-died at line 49 with "attempt to call a nil value" and several other fixtures
-ran without the globals they need. Those are now wired from
-`Conformance.test.cpp` (see the previous section), which on its own turned a
-whole family of "one fixture dies" runs into different single failures. It did
-not remove the flake.
+1. **"only `buffers` fails"** — an artefact of reading check-run annotations.
+   `.config/nextest.toml` sets `fail-fast = false`, so the suite reports every
+   failure, but a check run only surfaces the first window of annotations. The
+   repo's own `summarize.py` already computed the real list and wrote it to
+   step stdout; it was never mirrored into an annotation, so it was invisible
+   from a check run. `SNAPCOUNT` now says 30 tests / 30 `FAIL` / 6 `SIGTRAP` /
+   6 `SIGILL` on every run, unchanged. That mirroring is the fix for the
+   observability gap, not a diagnostic hack to be removed.
 
-**What the probes established.** Three separate TEMP probes were run against the
-reported lines (each restored byte-exact afterwards):
+2. **"the failure moves between fixtures"** — wrong for the same reason: the
+   annotation window happened to show a different fixture each time. The
+   ordering is stable. The three "probes" that seemed to exonerate individual
+   lines (`fact(5)` returning 120, compound assignment passing,
+   `buffers:41` measuring `entry=true exit=true`) were each correct in
+   isolation and said nothing about the rest of the fixture.
 
-| probe | result |
-| --- | --- |
-| `basic.luau:940` — `fact(5)` recursive upvalue capture | returns **120**, i.e. correct |
-| `basic.luau:946` — compound assignment block | **passed** in the next run |
-| `buffers.luau:41` — `is_native_if_supported()` on entry and exit | `entry=true exit=true` |
+**What is actually wrong, in two groups.**
 
-Every probe *passed the reported assertion* and the run then failed later, or
-else a different fixture failed first. So the reported line numbers are not
-where the bug is; they are simply where a run happened to stop. This also
-retires the earlier reading of `buffers.luau:41`: the `LUA_CALLINFO_NATIVE` bit
-is **not** being cleared mid-function, because the probe measured it and it
-survived.
+*A. The suite never turns on the flags upstream turns on.* Upstream's second CI
+invocation is `--codegen --fflags=true` (`build.yml:52`), and
+`setLuauFlags(true)` (CLI/src/Flags.cpp:35-40) sets **every flag whose name
+starts with `Luau`** — including the negative ones (`LuauYieldIter2` is really
+"bug fix 2 off", `LuauLoadExplicitGcDisable` etc.). `set_all_flags(true)` here
+does the same thing by name, so it should match, but the individual
+`ScopedFastFlag` entries in `apply_flags` were chosen by reading which subcases
+upstream enables — and for a whole-suite `--fflags=true` run that is the wrong
+question. `integers` is the clearest case: it asserts
+`type(123i) == "integer"` on its seventh line, and it cannot pass unless
+`LuauIntegerType2` and `LuauIntegerLibrary` are both on at parse time. This
+group is worth re-deriving from `Flags.cpp` rather than from the subcase list.
 
-**One real fidelity bug found on the way, fixed**: `runConformance` built its
-`AssemblyOptions` with all five flags inverted relative to
-`Conformance.test.cpp:469-473`. Upstream asks for `outputBinary = true` with the
-text sections off; the port asked for `outputBinary = false` with the text
-sections on, so the generated string was empty and the surrounding
-`!a64.empty()` / statistics checks were close to vacuous.
+*B. Twenty-four sites hard-trap on conditions upstream never evaluates.*
+`CODEGEN_ASSERT(expr)` is `(void)sizeof(!!(expr))` in a release build — the
+expression is not evaluated (see `CodegenCommon.h:5-11` and the note in
+`macros/codegen_assert.rs`). 58 sites were written as
+`if !(cond) { LUAU_DEBUGBREAK!() }`, which keeps the trap unconditionally;
+these are now `CODEGEN_ASSERT!` and match release behaviour. Several of them
+guard encoder *preconditions* (operand category, register size, alignment) that
+`IrRegAllocX64` is allowed to violate in ways the encoder still encodes
+correctly.
 
-**What is ruled out** (all verified against `release/746`, not assumed):
+That conversion is in the tree and compiles, but **it did not by itself change
+the failure list** — `SNAPCOUNT` is byte-identical before and after. So
+group B is a fidelity fix, not yet a demonstrated cause of these six signals.
 
-- `LUA_CALLINFO_NATIVE` bit handling: `luau_execute.rs` inline CALL sites
-  (`:1234`, `:1385`), `NATIVECALL` (`:3524`), the `VM_HAS_NATIVE` prologue
-  (`:177`), `luau_precall.rs:80` and its `(*ci).flags = 0`, and the call prolog/
-  fallback/epilog used by native code.
-- `CallInfo` layout (`VM/src/lstate.h:65`) and the rebasing in
-  `luaD_reallocCI`, `luaD_growCI` and `correctstack` — including the
-  `openupval` rebase, which is a classic source of exactly this symptom.
-- `on_enter`/`on_enter_disabled`/`on_disable` and
-  `initializeExecutionCallbacks`.
-- `bytecodeid` assignment and the `gather_functions_helper` dedupe.
-- `OWNED_STANDALONE_CONTEXTS` overflow: instrumentation showed no overflow and a
-  high-water mark well under the 64-slot table.
+**What is ruled out** (each checked against `release/746`, not assumed):
+`LUA_CALLINFO_NATIVE` handling throughout (`luau_execute.rs:1234`/`:1385`,
+`:3524`, `:177`, `luau_precall.rs:80`), `CallInfo` layout and the rebasing in
+`luaD_reallocCI` / `luaD_growCI` / `correctstack` (including the `openupval`
+rebase), the enter/disable callbacks, `bytecodeid` assignment and the
+`gather_functions_helper` dedupe, and the 64-slot standalone-context table (no
+overflow, low high-water mark).
 
-**Not yet ruled out**, and where the next attempt should start:
-
-- Uninitialised or partially-initialised `execdata`: `on_enter` indexes
-  `execdata[savedpc - proto->code]` unguarded. If any instruction index lacks
-  an entry, the gate jumps into whatever the heap contained, which is
-  address-dependent and would look exactly like this.
-- A code-buffer/`CodeAllocator` address sensitivity (a branch range or
-  `entry_offset_or_address` assuming layout that a large allocation shifts).
-- `ScopedRegX64`/`IrRegAllocX64` scopes that are correct but order-dependent
-  under different allocation addresses.
-
-Until that is found, **this is the one item gating the codegen suite**, and it
-is distinct from the other §1b work. Do not attempt to "fix" it by forcing a
-different optimization level or by relaxing the fixture: both were tried and
-only trade one failure for another.
+**Where to start next.** Group A first, because it is cheap and it is
+deterministic: re-derive the flag set from `CLI/src/Flags.cpp` instead of the
+per-subcase list, and see how many of the 15 stop failing. Only then is it worth
+looking at what remains, which is where group B and the six signals sit.
 
 The O1/O2 table below is retained because it shows the failure is not a simple
 optimization-level mismatch:
@@ -421,9 +418,9 @@ optimization-level mismatch:
 | `buffers` | `buffers.luau:41` assertion | passes |
 | `calls` | passes | `calls.luau:220` assertion |
 
-The formatting gate is green. Several of its earlier rounds were line-break
-guesses rather than real findings; the annotations shown here came from dumping
-rustfmt's own diff, which is worth remembering.
+Formatting and macOS are green. Several earlier formatting rounds were
+line-break guesses rather than real findings; what worked was having CI dump
+rustfmt's own diff.
 
 ## 1c. Experimental-feature coverage: what is flag-gated and unported
 

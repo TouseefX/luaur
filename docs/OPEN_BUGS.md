@@ -237,14 +237,14 @@ correct fix threads the flag through `runConformance` as a parameter (it
 already has the `skip_codegen` slot) or runs the codegen pass in a separate
 process/nextest group.
 
-## 1b-i. `LuauCodegenFreeBlocks` is port-invented: a dead-code branch and a live one
+## 1b-i. `LuauCodegenFreeBlocks` is port-invented — RESOLVED, and what it was hiding
 
 Found by the new codegen suite's first run. **The first write-up of this section
-had the two branches backwards**; what follows is the corrected reading, kept
-partly because getting it wrong is the instructive part.
+had the two branches backwards**; that is kept here because getting it wrong is
+the instructive part.
 
 `FFlag::LuauCodegenFreeBlocks` **does not exist in Luau 0.699 or 0.746.** The
-port invented it, and it selects between two parallel implementations of the
+port invented it, and it selected between two parallel implementations of the
 code-allocation lifecycle:
 
 | | flag **off** (default) | flag **on** |
@@ -255,40 +255,83 @@ code-allocation lifecycle:
 | `getModuleBaseAddress` | `module_base_address_deprecated` | `code_allocation_data.code_start` |
 | teardown | never `deallocate`d | `deallocate`d on last release |
 
-So the **deprecated** path is the *live* one under default flags, and the
-tracked path is the one reached only when something sets the flag — which is
-what `set_all_flags(true)` (upstream's `--codegen --fflags=true`) does, and
-what the codegen suite does to mirror it.
+So the **deprecated** path was the *live* one under default flags, and the
+tracked path was reached only when something set the flag — which is what
+`set_all_flags(true)` (upstream's `--codegen --fflags=true`) does.
 
-The first symptom, on that path:
+`allocate_deprecated` has **no upstream counterpart at all**
+(`CodeGenContext.cpp:200-203` deallocates unconditionally; `CodeGenA64.cpp:297`
+and `CodeGenX64.cpp:205` call `allocate()` unconditionally;
+`SharedCodeAllocator.cpp:116-119` returns `codeAllocationData.codeStart` with no
+flag). It is a stale pre-refactor copy.
+
+### The fix
+
+Remove the fork and keep only the upstream-shaped path: one `NativeModule`
+constructor that always takes `CodeAllocationData`, both insert paths and both
+gate inits calling `allocate()`, `deallocate` on every teardown path, and plain
+accessors. 14 flag sites and 13 unit-test `ScopedFastFlag` lines deleted.
+
+**Deleting only the gates does not work** (attempted in `547f2e73`, reverted in
+`378c3f3f`): teardown then demanded `CodeAllocationData` from modules built by
+the deprecated constructor, which had none. It is an ownership-model change.
+
+### What it was hiding: `BaseCodeGenContext::drop` was dead code
+
+With tracking finally live, two `ir_lowering_*` tests immediately hit
 
 ```
 LUAU_ASSERT failed: self.live_allocations == 0
-  (code_allocator_code_allocator_code_allocator_alt_c.rs:23)
+  (code_allocator_code_allocator_code_allocator_alt_c.rs:22)
 ```
 
-The port gated **both** `deallocate` and that assert on the flag. With it off
-neither runs, so the leak and the assert cancel. Turn the flag on and the
-tracked path has to be correct on its own.
+The cause was not the allocator. `~BaseCodeGenContext`
+(`CodeGenContext.cpp:200-203`) deallocates the gate allocation, but the port had
+that body as an **inherent** `pub fn drop(&mut self)` with zero callers. Rust
+does not treat that as a destructor, so `drop_in_place` on the owning
+`StandaloneCodeGenContext` never ran it and **every closed state leaked one live
+allocation**. `lua_close` ordering is already faithful (`luaC_freeall` frees the
+protos before `ecb.close`), so the fix is just to make it a real `impl Drop`.
+Both owners (`Standalone`/`SharedCodeGenContext`) are torn down through
+`drop_in_place`, so both get the deallocate.
 
-**Why deleting the flag is not a patch** (attempted in `547f2e73`, reverted in
-`378c3f3f`): with every gate removed, teardown unconditionally demands
-`CodeAllocationData` from modules built by the deprecated constructor, which
-have none. That is a real ownership-model change:
+That leak was invisible for exactly as long as the deprecated path was live,
+because nothing tracked allocations. Turning tracking on is what turned it from
+a silent leak into a hard failure.
 
-1. collapse the two `NativeModule` constructors into upstream's one, which
-   always takes `CodeAllocationData` (`SharedCodeAllocator.cpp:44`);
-2. route `insert_anonymous_native_module` / `get_or_insert_native_module`
-   through `allocate` unconditionally;
-3. delete every `LuauCodegenFreeBlocks` reference (14 sites) and the 13 unit
-   tests' `ScopedFastFlag` lines.
+### The codegen suite also needed upstream's per-fixture setup
 
-`getCodeAllocationData` (`:121-124`) and `getModuleBaseAddress` (`:116-119`)
-are plain accessors upstream, with no flag and no assert.
+`buffers`, `iter`, `vector` and friends call `is_native_if_supported()` at
+runtime, which only exists if the fixture's state got `setupNativeHelpers`. The
+port wired that for `integers`/`integers_regspill`/`native` only, so `buffers`
+and `iter` died at line 17 with "attempt to call a nil value". `setup_for` now
+matches `Conformance.test.cpp`, reusing the interpreter suite's existing
+faithful composites for the vector/userdata families.
 
-Severity: **not** a default-configuration leak — the deprecated path never calls
-`deallocate` at all. It bites only when the flag is set independently, which is
-precisely what a codegen run does.
+### What the suite still finds: a pre-existing `ScopedRegX64` bug (FIXED)
+
+All six x64 division/remainder lowerings (`DIV_INT64`, `IDIV_INT64`,
+`UDIV_INT64`, `REM_INT64`, `UREM_INT64`, `MOD_INT64`) built their rax/rdx holder
+scopes and then called `divRax.alloc(SizeX64::dword)` *before* `divRax.take(rax)`.
+Upstream never allocates there: `ScopedRegX64 divRax{regs};` leaves `reg ==
+noreg` and `take` is what assigns it (`IrRegAllocX64.cpp:785-789`). Allocating
+first hands the scope a live register, so `take`'s own `reg == noreg` assert
+fires — the `math` / `native_integer_spills` SIGTRAP. 12 lines removed.
+
+`ir_lowering_x_64_lower_inst.rs` was untouched since the original translation
+(`553927b3`), so this too is a pre-existing JIT bug that only the
+newly-enabled suite could reach.
+
+### Remaining, and NOT caused by any of the above
+
+| fixture | O1 | O2 |
+| --- | --- | --- |
+| `buffers` | assert at `buffers.luau:41` | passes |
+| `calls` | passes | assert at `calls.luau:220` |
+
+`buffers` passes at O2 while `calls` fails there, so it is not a simple
+optimization-level mismatch. Both are genuine JIT divergences still open under
+§1b.
 
 ## 1c. Experimental-feature coverage: what is flag-gated and unported
 

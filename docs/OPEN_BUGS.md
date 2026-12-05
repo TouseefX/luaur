@@ -1306,3 +1306,49 @@ comment, and an ignored function parameter. When a fixture fails in a way that
 depends on program size rather than program logic, suspect that class first,
 and prefer `grep` for the named constant (`_cmd`, `const_tag(0)`,
 `libm_id = 12`) over stepping the failing line.
+
+## 15. `TString.len` / `LuauBuffer.len` were hardcoded to the wrong offsets
+
+Both backends read struct fields through literal offsets instead of deriving
+them:
+
+| field | literal used (x64 / A64) | real offset |
+|---|---|---|
+| `TString::len` | 36 / 36 | **20** |
+| `LuauBuffer::len` | 12 / 16 | **4** |
+
+`TString::len` is what `string.len` lowers to (`IrCmd::STRING_LEN` reads
+`dword[ptr + offset]`), so `string.len` returned whatever lived at byte 36 of
+the string — the *data*, or a neighbouring field:
+
+```
+local s = "hello"     string.len(s)  ->  32768
+local t = "0123456789" string.len(t) ->  0
+```
+
+The trigger was again a size-dependent bisect: `string.len` was correct in a
+short program and wrong once a `for ... in pairs{...}` loop was appended,
+which is what changed the register allocation feeding the load. That is how
+this hid — the value is a raw memory read, so nothing in the compiler could
+flag it, and the failing assert was `string.len(b) == 960` in a fixture whose
+`b` was perfectly fine (`string.sub(b,1,8)` returned the right bytes).
+
+`LuauBuffer::len` also disagreed *between the two backends* (12 vs 16), which
+no test covered because `buffers` fails earlier for an unrelated reason.
+
+Fixed by deriving both in the owning crate and referencing the constant:
+
+```rust
+// luaur-vm
+pub const offset_of_len: usize = core::mem::offset_of!(TString, len);
+pub const offset_of_len: usize = core::mem::offset_of!(LuauBuffer, len);
+```
+
+This is the same class of defect as §§13-14: a literal that silently
+disagrees with the struct it addresses. Grep for `_OFFSET` / `Offset` when
+looking for more; `kTValueSizeLog2`, `kLuaNodeSizeLog2`, `kOffsetOfTKeyTagNext`
+and `kTKeyTagBits` are the remaining literals of this shape and are still
+worth verifying against `TValue` / `LuaNode` / `TKey`.
+
+Result: **40/54**, no regressions (base was 33/54). `gc`, `pm` and `strings`
+now pass.

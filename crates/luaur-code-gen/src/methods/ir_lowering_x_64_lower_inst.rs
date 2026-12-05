@@ -62,8 +62,10 @@ const kTKeyTagMask: i32 = (1 << kTKeyTagBits) - 1;
 const kStackOffsetToLocals: i32 = 48;
 const kInvalidInstIdx: u32 = IrLoweringX64::kInvalidInstIdx;
 const INT_MAX: i32 = i32::MAX;
-const kTStringLenOffset: i32 = 36;
-const kBufferLenOffset: i32 = 12;
+// offsetof(TString, len) -- derived, not hardcoded (see TString::offset_of_len).
+const kTStringLenOffset: i32 = luaur_vm::records::t_string::offset_of_len as i32;
+// offsetof(LuauBuffer, len) -- derived, not hardcoded (see LuauBuffer::offset_of_len).
+const kBufferLenOffset: i32 = luaur_vm::records::luau_buffer::offset_of_len as i32;
 const kClosureLUprefsOffset: i32 =
     (core::mem::offset_of!(Closure, inner) + core::mem::offset_of!(LClosure, uprefs)) as i32;
 const kClosureLPoffset: i32 =

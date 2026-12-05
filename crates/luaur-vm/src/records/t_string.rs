@@ -14,3 +14,11 @@ pub struct TString {
 
 #[allow(non_camel_case_types)]
 pub type t_string = TString;
+
+/// `offsetof(TString, len)`.
+///
+/// The codegen backends address this field directly (the C++ port writes
+/// `offsetof(TString, len)` inline), so the offset has to be derived from the
+/// Rust struct layout rather than repeated as a literal. A hardcoded 36 was
+/// used on both backends while the real value is 20.
+pub const offset_of_len: usize = core::mem::offset_of!(TString, len);

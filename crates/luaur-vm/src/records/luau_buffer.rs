@@ -12,3 +12,9 @@ pub struct LuauBuffer {
 
 #[allow(non_camel_case_types)]
 pub type Buffer = LuauBuffer;
+
+/// `offsetof(LuauBuffer, len)`.
+///
+/// Derived rather than repeated as a literal: the two codegen backends had
+/// drifted to 16 (A64) and 12 (x64) for the same field.
+pub const offset_of_len: usize = core::mem::offset_of!(LuauBuffer, len);

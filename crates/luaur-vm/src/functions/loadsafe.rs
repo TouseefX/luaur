@@ -606,9 +606,16 @@ pub unsafe fn loadsafe(
 
         // Version 12+ stores the cost model for inlinable protos after the
         // feedback vector. Only the JIT inliner consumes it, so read and drop.
+        //
+        // `readVarInt64`, not `readVarInt`: upstream types `Proto::cost` as
+        // `uint64_t` (lvmload.cpp:846-849) and reads it with the 64-bit
+        // decoder, which tolerates shifts up to 63. Using the 32-bit one here
+        // panics with "attempt to shift left with overflow" the moment a cost
+        // needs its fifth continuation byte — a debug-only panic that C++
+        // never hits, because there the shift is merely UB.
         if version >= 12 {
             if ((*p).flags & LuauProtoFlag::LPF_INLINABLE as u8) != 0 {
-                let _cost = read_var_int(data, size, &mut offset);
+                let _cost = read_var_int_64(data, size, &mut offset);
             }
         }
 

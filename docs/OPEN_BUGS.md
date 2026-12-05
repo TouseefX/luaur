@@ -1807,6 +1807,9 @@ Run the failing fixture in both modes:
 | `pcall`            | FAIL  | FAIL   | VM defect             |
 | `coverage`         | FAIL  | FAIL   | harness/profile issue |
 
+Those five are the only failures: **51 of 56** fixtures pass. The suite has 56
+fixtures, not 58 -- see §28 for why every earlier total was two too high.
+
 This is cheap (one process per fixture either way) and it is the first thing
 to run on any new failure. In particular `integers` passes the *interpreter*
 conformance test in `src/tests/conformance_integers.rs` and fails only under
@@ -1815,3 +1818,36 @@ the JIT, which localises it to generated code rather than to `int64_div`.
 Note that `LUAU_CODEGEN_OFF` is deliberately not wired into CI: CI already
 runs the interpreter suite (`luaur-conformance --lib`), which covers the same
 fixtures without codegen.
+
+## 28. Every suite total was two too high
+
+The conformance suite has **56** fixtures. Totals reported earlier on this
+branch said 58, and the pass counts derived from them (47, 50, 53) were each
+two too high as a result.
+
+Cause: `cargo test` binaries append a summary line to `--list` output:
+
+```
+$ conformance_codegen_suite --list | tail -2
+vector_library: test
+56 tests, 0 benchmarks
+```
+
+The fixture-driving loop enumerated that file with `while read -r f`, which
+takes `56 tests, 0 benchmarks` for a fixture name, runs it as a filter (it
+matches nothing, so the run is reported as a failure), and adds one to the
+denominator. `wc -l` on the file then counts 58 lines for 56 fixtures plus the
+summary plus a blank.
+
+Two independent checks that the real number is 56:
+
+- The five failures are `coverage`, `integers`, `integers_regspill`,
+  `literals`, `pcall`, so the pass count must be 56 - 5 = 51.
+- CI's own nextest output reports `55 filtered out` when a single fixture is
+  run by name, i.e. 1 + 55 = 56 tests.
+
+Fixed in `.arena/build.sh` / `.arena/setup.sh` by filtering the summary line and
+blank lines when writing the fixture list, and in `.arena/suite.sh` by counting
+non-empty lines for the denominator. A harness that reports a pass *ratio* must
+derive the denominator from names it actually ran, not from the line count of a
+file another program wrote.

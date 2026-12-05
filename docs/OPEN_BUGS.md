@@ -304,9 +304,27 @@ a silent leak into a hard failure.
 `buffers`, `iter`, `vector` and friends call `is_native_if_supported()` at
 runtime, which only exists if the fixture's state got `setupNativeHelpers`. The
 port wired that for `integers`/`integers_regspill`/`native` only, so `buffers`
-and `iter` died at line 17 with "attempt to call a nil value". `setup_for` now
-matches `Conformance.test.cpp`, reusing the interpreter suite's existing
-faithful composites for the vector/userdata families.
+and `iter` died at line 17 with "attempt to call a nil value".
+
+That was the visible end of a wider gap: of the fixtures both suites run,
+`setup_for` covered 8 and `Conformance.test.cpp` sets up 15. `coverage` was
+dying at line 49 because `getcoverage` was never registered, and
+`tables`/`types`/`userdata`/`tmerror`/`gc`/`pcall`/`cyield`/`udata_direct` had
+no setup either.
+
+Because a fixture only dies when it is scheduled, this is what made the failures
+*look* nondeterministic at first: whichever fixture ran without its globals was
+the one that failed that run. `setup_for` now matches
+`Conformance.test.cpp`, reusing the interpreter suite's existing faithful
+composites. Two arms are deliberately not one-to-one:
+
+- `iter` is wired to `conformance_iter_setup`, which calls
+  `setupNativeHelpers` *and* registers the yielding iterator. Upstream's `Iter`
+  does both (`Conformance.test.cpp:4521-4533`), so it must not also appear in
+  the `setupNativeHelpers`-only arm.
+- `interrupt_inspection` also runs `basic.luau` upstream, but with a
+  `lua_callbacks` hook, and is in `SKIP_CODEGEN`. Plain `Codegen/Basic` uses no
+  setup, so `basic` must stay unmapped.
 
 ### What the suite still finds: a pre-existing `ScopedRegX64` bug (FIXED)
 
@@ -324,52 +342,88 @@ newly-enabled suite could reach.
 
 ### Current state of the codegen run
 
-`cargo nextest run --workspace`: **5801 of 5802 tests pass on Linux and 5798 of
-5799 on Windows** (the Windows count is smaller because some tests are
-`cfg`-excluded). In both cases the only failure is `buffers`, at the same
-assertion. macOS and the Formatting job are green.
+`cargo nextest run --workspace`: **one codegen fixture fails per run, and which
+one fails changes between runs.** Formatting and macOS are green.
+
+This section used to say `buffers` was the single remaining failure at
+`buffers.luau:41`. That was wrong. The assertion is not deterministic: the same
+commit has failed `buffers`, `basic` and `coroutine` in successive runs, and a
+single-threaded run (`--test-threads=1`, since reverted) still failed. Thread
+interference is therefore ruled out; the nondeterminism is in-process.
+
+The first real defect found while chasing it was **not** in the JIT at all:
+`setup_for` was missing upstream's per-fixture setup functions, so `coverage`
+died at line 49 with "attempt to call a nil value" and several other fixtures
+ran without the globals they need. Those are now wired from
+`Conformance.test.cpp` (see the previous section), which on its own turned a
+whole family of "one fixture dies" runs into different single failures. It did
+not remove the flake.
+
+**What the probes established.** Three separate TEMP probes were run against the
+reported lines (each restored byte-exact afterwards):
+
+| probe | result |
+| --- | --- |
+| `basic.luau:940` — `fact(5)` recursive upvalue capture | returns **120**, i.e. correct |
+| `basic.luau:946` — compound assignment block | **passed** in the next run |
+| `buffers.luau:41` — `is_native_if_supported()` on entry and exit | `entry=true exit=true` |
+
+Every probe *passed the reported assertion* and the run then failed later, or
+else a different fixture failed first. So the reported line numbers are not
+where the bug is; they are simply where a run happened to stop. This also
+retires the earlier reading of `buffers.luau:41`: the `LUA_CALLINFO_NATIVE` bit
+is **not** being cleared mid-function, because the probe measured it and it
+survived.
+
+**One real fidelity bug found on the way, fixed**: `runConformance` built its
+`AssemblyOptions` with all five flags inverted relative to
+`Conformance.test.cpp:469-473`. Upstream asks for `outputBinary = true` with the
+text sections off; the port asked for `outputBinary = false` with the text
+sections on, so the generated string was empty and the surrounding
+`!a64.empty()` / statistics checks were close to vacuous.
+
+**What is ruled out** (all verified against `release/746`, not assumed):
+
+- `LUA_CALLINFO_NATIVE` bit handling: `luau_execute.rs` inline CALL sites
+  (`:1234`, `:1385`), `NATIVECALL` (`:3524`), the `VM_HAS_NATIVE` prologue
+  (`:177`), `luau_precall.rs:80` and its `(*ci).flags = 0`, and the call prolog/
+  fallback/epilog used by native code.
+- `CallInfo` layout (`VM/src/lstate.h:65`) and the rebasing in
+  `luaD_reallocCI`, `luaD_growCI` and `correctstack` — including the
+  `openupval` rebase, which is a classic source of exactly this symptom.
+- `on_enter`/`on_enter_disabled`/`on_disable` and
+  `initializeExecutionCallbacks`.
+- `bytecodeid` assignment and the `gather_functions_helper` dedupe.
+- `OWNED_STANDALONE_CONTEXTS` overflow: instrumentation showed no overflow and a
+  high-water mark well under the 64-slot table.
+
+**Not yet ruled out**, and where the next attempt should start:
+
+- Uninitialised or partially-initialised `execdata`: `on_enter` indexes
+  `execdata[savedpc - proto->code]` unguarded. If any instruction index lacks
+  an entry, the gate jumps into whatever the heap contained, which is
+  address-dependent and would look exactly like this.
+- A code-buffer/`CodeAllocator` address sensitivity (a branch range or
+  `entry_offset_or_address` assuming layout that a large allocation shifts).
+- `ScopedRegX64`/`IrRegAllocX64` scopes that are correct but order-dependent
+  under different allocation addresses.
+
+Until that is found, **this is the one item gating the codegen suite**, and it
+is distinct from the other §1b work. Do not attempt to "fix" it by forcing a
+different optimization level or by relaxing the fixture: both were tried and
+only trade one failure for another.
+
+The O1/O2 table below is retained because it shows the failure is not a simple
+optimization-level mismatch:
 
 | fixture | O1 (the suite's level) | O2 |
 | --- | --- | --- |
 | `buffers` | `buffers.luau:41` assertion | passes |
 | `calls` | passes | `calls.luau:220` assertion |
 
-`buffers` passes at O2 while `calls` fails there, so it is not a simple
-optimization-level mismatch, and forcing O2 is not a fix -- it trades one
-fixture for another.
-
-What `buffers.luau:41` actually asserts is worth recording, because it is not a
-value check:
-
-```lua
-local function simple_byte_reads()
-  local native_check = is_native_if_supported()   -- line 17
-  ...
-  assert(not native_check or is_native_if_supported())  -- line 41
-end
-```
-
-It samples `luaG_isnative` on entry and again on exit. This failure therefore
-means `native_check` was **true** and the exit check was **false**: the function
-entered as native code and was no longer marked native when it finished. Every
-earlier fixture assert before it passes, so this is about the JIT *leaving*
-native mode mid-function (a fallback path clearing/never renewing
-`LUA_CALLINFO_NATIVE`), not about buffer opcode lowering -- all six buffer
-`IrCmd`s and `CHECK_BUFFER_LEN` are implemented and `buffer.create`/`len`/
-`readi8`/`writei8` all return correct values in the same run.
-
-To reproduce both sides quickly, temporarily set
-`run_conformance::OPTIMIZATION_LEVEL` in `run_fixture` to 1 or 2 — that is how
-the O1/O2 table above was produced. Both settings are reachable from the
-`nextest` binary with no other change.
-
-That is the remaining §1b work, and it is **one fixture out of 120**. Note the
-guard change that got macOS green: the suite's vacuous-pass assertion used to
-`assert_ne!(supported, 0)`, which fails on macOS (no X64/Darwin backend) and made
-a missing backend look like a JIT defect. It now skips with a reason. The
-formatting gate is green again as well; several rounds of it were my own
-line-break guesses rather than real findings, which is why the diagnostic that
-dumps rustfmt's own diff is worth keeping in mind.
+The formatting gate is green. Several of its earlier rounds were line-break
+guesses rather than real findings; the annotations shown here came from dumping
+rustfmt's own diff, which is worth remembering.
 
 ## 1c. Experimental-feature coverage: what is flag-gated and unported
 

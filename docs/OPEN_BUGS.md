@@ -1788,3 +1788,30 @@ aborted recovery. The fixture also expects three distinct cascading outcomes
 across lines 172-179 (`"not enough memory"`, the handler's own string, and
 `"error in error handling"`), so the fix must reproduce `lua_d_pcall`'s full
 status matrix, not just make the common case work.
+
+## 27. Separating JIT defects from VM defects
+
+The codegen suite has no way to run a fixture through the interpreter, so every
+failure read as "a codegen bug". That is not true for all of them, and the
+misattribution sent several investigations in the wrong direction.
+
+`LUAU_CODEGEN_OFF=1` now runs the same fixtures with the JIT off (the same
+switch `CODEGEN` already existed for; nothing else about the harness changes).
+Run the failing fixture in both modes:
+
+| fixture            | JIT   | no-JIT | conclusion            |
+|--------------------|-------|--------|-----------------------|
+| `integers`         | FAIL  | PASS   | JIT defect            |
+| `literals`         | FAIL  | PASS   | JIT defect            |
+| `integers_regspill`| FAIL  | FAIL   | VM defect             |
+| `pcall`            | FAIL  | FAIL   | VM defect             |
+| `coverage`         | FAIL  | FAIL   | harness/profile issue |
+
+This is cheap (one process per fixture either way) and it is the first thing
+to run on any new failure. In particular `integers` passes the *interpreter*
+conformance test in `src/tests/conformance_integers.rs` and fails only under
+the JIT, which localises it to generated code rather than to `int64_div`.
+
+Note that `LUAU_CODEGEN_OFF` is deliberately not wired into CI: CI already
+runs the interpreter suite (`luaur-conformance --lib`), which covers the same
+fixtures without codegen.

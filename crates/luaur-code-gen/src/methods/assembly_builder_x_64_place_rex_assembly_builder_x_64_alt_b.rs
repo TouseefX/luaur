@@ -16,7 +16,8 @@ impl AssemblyBuilderX64 {
             code =
                 REX_W_BIT!(op.base.size() == SizeX64::qword) | REX_B(op.base) | REX_FORCE(op.base);
         } else if op.cat == CategoryX64::mem {
-            code = REX_W_BIT!(op.memSize == SizeX64::qword) | REX_X(op.index) | REX_B(op.base);        } else {
+            code = REX_W_BIT!(op.memSize == SizeX64::qword) | REX_X(op.index) | REX_B(op.base);
+        } else {
             CODEGEN_ASSERT!(false, "No encoding for this operand combination");
         }
 

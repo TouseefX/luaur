@@ -29,7 +29,8 @@ impl AssemblyBuilderX64 {
                 true,
                 0b0001,
                 0b01,
-            );        } else {
+            );
+        } else {
             CODEGEN_ASSERT!(false, "No encoding for this operand combination");
         }
     }

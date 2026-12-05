@@ -57,7 +57,8 @@ impl AssemblyBuilderX64 {
         {
             self.place_binary_reg_and_reg_mem(lhs, rhs, 0x8a, 0x8b);
         } else if lhs.cat == CategoryX64::mem && rhs.cat == CategoryX64::reg {
-            self.place_binary_reg_mem_and_reg(lhs, rhs, 0x88, 0x89);        } else {
+            self.place_binary_reg_mem_and_reg(lhs, rhs, 0x88, 0x89);
+        } else {
             CODEGEN_ASSERT!(false, "No encoding for this operand combination");
         }
 

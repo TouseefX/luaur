@@ -165,8 +165,8 @@ fn setup_for(
     use luaur_conformance::functions::conformance_tables_setup;
     use luaur_conformance::functions::conformance_tag_method_error_setup;
     use luaur_conformance::functions::conformance_types_setup;
-    use luaur_conformance::functions::conformance_userdata_setup;
     use luaur_conformance::functions::conformance_userdata_direct_access_setup;
+    use luaur_conformance::functions::conformance_userdata_setup;
     use luaur_conformance::functions::conformance_vector_setup;
     use luaur_conformance::functions::setup_native_helpers::setup_native_helpers;
 

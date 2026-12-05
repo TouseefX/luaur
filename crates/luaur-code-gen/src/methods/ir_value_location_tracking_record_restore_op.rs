@@ -62,9 +62,9 @@ impl IrValueLocationTracking {
                     );
                 }
 
-                if FFlag::LuauCodegenForwardRematerialize.get() {
-                    self.vm_reg_dependent[reg as usize] = dep_inst_idx;
-                }
+                // Upstream sets this unconditionally; `LuauCodegenForwardRematerialize`
+                // only guards the *restore* bookkeeping above, not the link itself.
+                self.vm_reg_dependent[reg as usize] = dep_inst_idx;
             }
         } else if location.kind() == IrOpKind::VmConst {
             function.record_restore_location(

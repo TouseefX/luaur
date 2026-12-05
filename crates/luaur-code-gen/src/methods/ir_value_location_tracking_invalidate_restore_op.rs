@@ -20,44 +20,18 @@ impl IrValueLocationTracking {
                 self.invalidate_inst_restore_location(inst_idx, location, skip_value_invalidation);
                 self.vm_reg_value[reg] = k_invalid_inst_idx;
 
-                if FFlag::LuauCodegenForwardRematerialize.get() {
-                    let dep_inst_idx = self.vm_reg_dependent[reg];
+                // Upstream clears the dependent link unconditionally (and
+                // invalidates the chained restore location) whenever a
+                // register's restore tracking is dropped. Gating this on
+                // `LuauCodegenForwardRematerialize` left the dependent index
+                // set forever, which then tripped the
+                // `vm_reg_dependent[reg] == kInvalidInstIdx` assert the next
+                // time the register was recorded.
+                let dep_inst_idx = self.vm_reg_dependent[reg];
 
-                    if dep_inst_idx != k_invalid_inst_idx {
-                        self.invalidate_inst_restore_location(dep_inst_idx, location, false);
-                        self.vm_reg_dependent[reg] = k_invalid_inst_idx;
-                    }
-                } else {
-                    let function = unsafe { &mut *self.function };
-                    let inst = function.instructions[inst_idx as usize].clone();
-                    let mut inst_for_op = inst.clone();
-
-                    if self.can_be_rematerialized(inst.cmd)
-                        && op_a(&mut inst_for_op).kind() == IrOpKind::Inst
-                    {
-                        let dep_inst_idx = op_a(&mut inst_for_op).index();
-
-                        if function.instructions[dep_inst_idx as usize].needs_reload {
-                            if let Some(callback) = self.restore_callback {
-                                unsafe {
-                                    callback(
-                                        self.restore_callback_ctx,
-                                        &mut function.instructions[dep_inst_idx as usize],
-                                    );
-                                }
-                            }
-                        }
-
-                        let curr_restore_location =
-                            function.find_restore_location_u32_bool(inst_idx, false);
-
-                        if location == curr_restore_location.op {
-                            function.record_restore_location(
-                                dep_inst_idx,
-                                ValueRestoreLocation::default(),
-                            );
-                        }
-                    }
+                if dep_inst_idx != k_invalid_inst_idx {
+                    self.invalidate_inst_restore_location(dep_inst_idx, location, false);
+                    self.vm_reg_dependent[reg] = k_invalid_inst_idx;
                 }
             }
         } else if location.kind() == IrOpKind::VmConst {

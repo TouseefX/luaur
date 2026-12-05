@@ -1485,3 +1485,39 @@ attempt to add with overflow
 translators. `native` gets further (its next failure is the
 `record_restore_op.rs:44` register-tracking assert from CI) and nothing else
 changes.
+
+## 19. `vmRegDependent` was gated on the wrong side of a flag
+
+`IrValueLocationTracking` keeps a two-slot link per VM register: `vmRegValue`
+(the instruction the register currently holds) and `vmRegDependent` (a
+rematerializable conversion of it). Upstream maintains the pair
+symmetrically — write the link in `recordRestoreOp`, clear it in
+`invalidateRestoreOp`, both unconditionally — and only uses
+`LuauCodegenForwardRematerialize` to decide whether the *restore location*
+bookkeeping is recorded.
+
+The port had it inverted in both places:
+
+```rust
+// record_restore_op.rs — upstream sets this unconditionally
+if FFlag::LuauCodegenForwardRematerialize.get() {
+    self.vm_reg_dependent[reg] = dep_inst_idx;
+}
+
+// invalidate_restore_op.rs — upstream clears this unconditionally
+if FFlag::LuauCodegenForwardRematerialize.get() { ...clear dependent... }
+else { ...only clear when can_be_rematerialized... }
+```
+
+The flag defaults to `false`, and `conformance_codegen_suite` enables asserts,
+so `recordRestoreOp` asserted `vmRegDependent[reg] == kInvalidInstIdx` while
+the stale entry could never be cleared:
+
+```
+LUAU_ASSERT failed: self.vm_reg_dependent[reg as usize] == k_invalid_inst_idx
+  (ir_value_location_tracking_record_restore_op.rs:44)
+```
+
+This is the assert that fires all over CI output. Both sites now match
+upstream. `native` still fails, but on a different path, and there are no
+suite regressions (40/54 before and after).

@@ -7,7 +7,11 @@ use crate::records::operand_x_64::OperandX64;
 impl AssemblyBuilderX64 {
     pub fn jmp_operand_x_64(&mut self, op: OperandX64) {
         CODEGEN_ASSERT!(
-            (if op.cat == CategoryX64::reg { op.base.size() } else { op.memSize }) == SizeX64::qword
+            (if op.cat == CategoryX64::reg {
+                op.base.size()
+            } else {
+                op.memSize
+            }) == SizeX64::qword
         );
 
         if self.log_text {

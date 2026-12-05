@@ -411,10 +411,34 @@ rebase), the enter/disable callbacks, `bytecodeid` assignment and the
 `gather_functions_helper` dedupe, and the 64-slot standalone-context table (no
 overflow, low high-water mark).
 
-**Where to start next.** Group A first, because it is cheap and it is
-deterministic: re-derive the flag set from `CLI/src/Flags.cpp` instead of the
-per-subcase list, and see how many of the 15 stop failing. Only then is it worth
-looking at what remains, which is where group B and the six signals sit.
+**Group A was attempted and did not help — negative result, recorded so it is
+not retried blind.** `set_all_flags` is a hand-written list of 96 names against
+137 declarations, while upstream's `setLuauFlags` (CLI/src/Flags.cpp:35-40) walks
+*every* registered non-`Debug` flag — which is what `set_luau_bool_flags` here
+already does. The two had drifted: six `Luau*` flags were missing. Four of them
+gate VM paths the port implements (`get_builtin_function_id.rs:227`,
+`lua_gc.rs:41`, `str_gsub.rs:137`, `str_split.rs:26`), so they were added.
+
+**The result was worse, not better**: `SNAPKINDS` went from
+`{FAIL: 30, SIGTRAP: 6, SIGILL: 6}` to `{FAIL: 30, SIGTRAP: 8, SIGILL: 6}`. The
+fast paths those flags gate are not sound in this port. The change was reverted.
+
+Two flags remain deliberately out of `set_all_flags` for structural reasons, and
+should stay out until the underlying work lands:
+
+| flag | why | blocker |
+| --- | --- | --- |
+| `LuauCompileFastpcall` | gates `LOP_FASTPCALL`, which has no VM implementation | §1a |
+| `LuauCompileRefactorFeedback` | switches the feedback vector to the version-13 per-slot layout | not ported |
+
+Plus `LuauExportValueSyntax` / `LuauExportValueTypecheck`, which are known to
+mis-compile an upvalue register (see their declarations).
+
+**Where to start next.** Not with flags — that avenue is now measured and closed.
+The six hard signals (`math`, `native_integer_spills`, `tpack` SIGTRAP;
+`udata_direct`, `vector`, `vector_library` SIGILL) are a separate problem from
+the 15 assertion failures and are the more tractable of the two, because a trap
+has a single site. Group B below is the most concrete lead for them.
 
 The O1/O2 table below is retained because it shows the failure is not a simple
 optimization-level mismatch:

@@ -260,10 +260,6 @@ jobs:
           for rec in broken:
               print("SNAPBROKEN " + json.dumps(rec))
           PYEOF
-          ## TEMP: capture raw context around a SIGABRT; nextest shows no panic
-          ## line for it, so the message must be in adjacent lines.
-          grep -n -B4 -A12 "SIGABRT" nextest.log | head -50 | cut -c1-200 \
-            | while IFS= read -r l; do echo "::error ::ABORT $l"; done || true
           python3 summarize.py > snap.txt 2>/dev/null || true
           cat snap.txt
           # The SNAP lines land on step stdout, which is not readable from a

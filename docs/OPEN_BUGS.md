@@ -1052,3 +1052,41 @@ reporter mirrors its findings into annotations. Hard-won details:
 
 `docs/OPEN_BUGS.md` §5 previously listed the blocked channels; this supersedes
 that list with the one that works.
+
+## 10. Why there is no local Rust toolchain — checked, not assumed
+
+Getting a toolchain was the obvious way to unblock sections 5 and 8, so it was
+tried properly. The result is a hard no, for a structural reason:
+
+| source | result |
+| --- | --- |
+| `static.rust-lang.org`, `sh.rustup.rs`, `forge.rust-lang.org` | unreachable (`curl` exit 35, TLS) |
+| `crates.io`, `static.crates.io`, `index.crates.io` | unreachable (`curl` exit 35) — every crate is 0 bytes |
+| GitHub **API** (`api.github.com`) | works — this is how CI is read |
+| GitHub **release assets** | **302 to a CDN that is blocked**; 0 bytes downloaded |
+| npm **registry tarballs** | **works**, up to at least 48 MB |
+
+So npm is the only bulk binary channel available. It was searched for anything
+shipping a Rust compiler:
+
+- **`rustup`** (npm, 7 KB) is a shell wrapper around
+  `curl -sSf https://sh.rustup.rs | sh` — blocked.
+- **`rustc`** (npm, 13 MB) ships real `cargo`/`rustc` binaries, but they are
+  **Mach-O (macOS)**, magic `cffaedfe`. Cannot execute on this x86_64 Linux host
+  (`Exec format error`).
+- **`@napi-rs/cross-toolchain-x64-target-x86_64`** (48 MB, downloads fine) looks
+  promising and is **a C/C++ gcc 4.8.5 cross toolchain** — 3310 entries, zero
+  containing `rustc` or `cargo`.
+
+`Cargo.lock` is not the obstacle: all 113 packages are plain
+`registry+https://github.com/rust-lang/crates.io-index` with no git or path
+dependencies, `edition = "2021"`, `rust-version = "1.80"`. Given a toolchain,
+vendoring would still be blocked — crates have to come from crates.io, which is
+unreachable, and `Cargo.lock` lists hashes rather than sources. Shipping 113
+third-party crates into this repo is not a reasonable price for it.
+
+**Conclusion:** compiling this port in the development sandbox needs an egress
+rule for `static.rust-lang.org` (plus either `crates.io` or a vendored
+dependency tree). It is not obtainable from npm, and release assets will not
+help while the CDN redirect is blocked. CI keeps compiling it, so the loop stays
+CI-driven.

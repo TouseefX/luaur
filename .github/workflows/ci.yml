@@ -148,12 +148,21 @@ jobs:
           set -x
           BIN=$(find target/debug/deps -name 'conformance_codegen_suite-*' -type f -executable | head -1)
           echo "BIN=$BIN"
+          : > diag.txt
           for T in math integers_regspill tpack native_integer_spills udata_direct vector; do
-            echo "===== $T ====="
+            echo "===== $T =====" >> diag.txt
             RUST_BACKTRACE=full gdb -q -batch \
-              -ex run -ex 'bt 45' -ex 'info registers rip' \
-              --args "$BIN" "$T" --exact --nocapture 2>&1 | tail -80
+              -ex run -ex 'bt 45' -ex 'x/i $pc' \
+              --args "$BIN" "$T" --exact --nocapture >> diag.txt 2>&1
           done
+          # The job log and the artifacts bucket are both unreachable from where
+          # this run gets inspected, so push the backtraces out as check-run
+          # annotations, which the API does return. Keep each line short.
+          python3 - <<'PYEOF'
+          lines = [l.rstrip()[:190] for l in open("diag.txt") if l.strip()]
+          for l in lines:
+              print("::notice title=DIAG::" + l.replace("%", "%25").replace("\r", "%0D"))
+          PYEOF
 
       # Annotations are capped per step and unrelated log lines would eat the
       # budget, so match only nextest's own report lines. The full log is also

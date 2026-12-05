@@ -319,6 +319,7 @@ pub mod replace_ir_utils;
 pub mod replace_ir_utils_alt_b;
 pub mod require_variadic_sequence;
 pub mod rrotate;
+pub mod s_temporary_slot;
 pub mod safe_integer_constant;
 pub mod same_underlying_register;
 pub mod save_block_exit_state;

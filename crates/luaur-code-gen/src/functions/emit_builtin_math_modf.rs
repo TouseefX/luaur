@@ -1,6 +1,8 @@
 use crate::enums::size_x_64::SizeX64;
+use crate::functions::get_full_stack_size::kStackOffsetToLocals;
 use crate::functions::luau_reg_tag::luau_reg_tag;
 use crate::functions::luau_reg_value::luau_reg_value;
+use crate::functions::s_temporary_slot::s_temporary_slot;
 use crate::records::assembly_builder_x_64::AssemblyBuilderX64;
 use crate::records::ir_call_wrapper_x_64::IrCallWrapperX64;
 use crate::records::ir_data::k_invalid_inst_idx;
@@ -20,10 +22,6 @@ const fn reg(index: u8, size: SizeX64) -> RegisterX64 {
 const R_NATIVE_CONTEXT: RegisterX64 = reg(13, SizeX64::qword);
 const XMM0: RegisterX64 = reg(0, SizeX64::xmmword);
 const XMM1: RegisterX64 = reg(1, SizeX64::xmmword);
-
-fn s_temporary_slot() -> OperandX64 {
-    OperandX64::mem(SizeX64::qword, RegisterX64::noreg, 1, RegisterX64::rsp, 0)
-}
 
 pub fn emit_builtin_math_modf(
     regs: &mut IrRegAllocX64,
@@ -57,7 +55,13 @@ pub fn emit_builtin_math_modf(
 
     build.vmovsd_operand_x_64_operand_x_64(
         OperandX64::reg(XMM1),
-        OperandX64::mem(SizeX64::qword, RegisterX64::noreg, 1, RegisterX64::rsp, 0),
+        OperandX64::mem(
+            SizeX64::qword,
+            RegisterX64::noreg,
+            1,
+            RegisterX64::rsp,
+            kStackOffsetToLocals as i32 + 16,
+        ),
     );
     build.vmovsd_operand_x_64_operand_x_64(luau_reg_value(ra), OperandX64::reg(XMM1));
     build.mov(

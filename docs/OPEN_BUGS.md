@@ -1172,3 +1172,88 @@ target-dir = "/tmp/luaur-target"
 
 The repo itself is ~91 MB; the toolchain is ~640 MB and the vendor tree
 ~170 MB, both of which belong outside the workspace too.
+
+---
+
+## 13. `math` SIGSEGV: three X64 builtin bugs, one root cause pattern
+
+The `math` fixture segfaulted in native code. The fault was a null-destination
+libc `modf` write (`rdi=0`), reached from JIT code. Reproducing it needed a
+two-statement program:
+
+```lua
+local a,b = math.modf(3.5)
+repeat until true     -- anything that keeps the function multi-block
+```
+
+**Bug 1 — `sTemporarySlot` was wired as a load, not an address.**
+`EmitBuiltinsX64.cpp` uses `addr[rsp + kStackOffsetToLocals + 16]`: a
+`SizeX64::none` operand. `IrCallWrapperX64::move_to_target` branches on
+`source.memSize == SizeX64::none` to emit `lea` instead of `mov`. The port had
+`OperandX64::mem(SizeX64::qword, ..., rsp, 0)`, so the emitted argument was the
+*contents* of the slot instead of its address — `mov rdi,[rsp]` with garbage in
+the slot. `modf` then wrote through that garbage pointer. The same helper had
+the wrong offset (`0` instead of `kStackOffsetToLocals + 16`), which also broke
+the readback. Fixed by adding `functions::s_temporary_slot::s_temporary_slot`,
+using it from both the `modf` and `frexp` emitters, and pointing the readbacks
+at the same slot.
+
+**Bug 2 — `get_native_context_offset` matched nothing.**
+It was written as
+
+```rust
+use luaur_common::enums::luau_builtin_function::*;   // glob over the MODULE
+match bfid { LBF_MATH_ACOS => ..., ... }
+```
+
+A glob over a *module* imports only items **directly defined at that module's
+root** — it does not re-export names from other modules the module imports. The
+`LBF_*` variants live inside `enum LuauBuiltinFunction`, which `luau_builtin_function`
+does define, so the arms were not name errors; they compiled as bindings and the
+whole `match` was `_`. Every `INVOKE_LIBM` therefore called
+`NativeContext.libm_acos` (offset `0x128`). That is why `math.sin(-9.8)` came
+back `nan` and `math.abs(-10)` misbehaved in larger programs. A direct use of
+`LBF_MATH_ACOS` in the same scope fails with `cannot find value in this scope`,
+which is the reproduction. Fixed by naming the enum
+(`LuauBuiltinFunction::LBF_MATH_* as i32` guards) so a typo is a compile error.
+
+Same pattern was present in `translate_builtin_math_log`, with **magic numbers
+that were simply wrong**: `12` was labelled `LBF_MATH_LOG` but is
+`LBF_MATH_FLOOR`, and `13` labelled `LBF_MATH_LOG10` but is `LBF_MATH_FMOD`
+(the real values are 17 and 16). Fixed by using the enum, and by moving the
+hardcoded `256` for `LBF_IR_MATH_LOG2` into
+`records::ir_data::LBF_IR_MATH_LOG2` (`IrData.h:41`).
+
+**Bug 3 — `math.log` produced nils.**
+`translate_builtin_math_log` stored `build.const_tag(0) // LUA_TNUMBER`.
+`LUA_TNIL` is `0`; `LUA_TNUMBER` is `3`. `math.log(x)` returned a value whose
+tag read as nil, so `math.log(10)` was `nil` and `math.log(2)/math.log(10)`
+raised "attempt to perform arithmetic (div) on nil". The other libm translators
+already used `lua_Type::LUA_TNUMBER as u8`; this one did not.
+
+### Result
+
+Fixture pass rate went from **33/54 to 36/54**, with no regressions. `math` no
+longer segfaults — it now fails an assertion. The remaining `math` failure is a
+separate defect, and it reproduces with a truncation bisect rather than by
+matching line numbers: the fixture passes when truncated at 117 lines and fails
+once the file is long enough (first failing truncation: 254, a `repeat` loop
+over `math.random`). The failing assertion is at line 110
+(`math.deg`/`math.rad`), i.e. a statement that passes on its own and in short
+prefixes. That is the signature of a compile-time defect (codegen register or
+constant layout changes with function count), not runtime state — so any
+continuation should treat line 110's *identity* as a red herring and bisect on
+truncation length instead.
+
+### Method notes that saved time
+
+- `AssemblyOptions::include_assembly` / `log_text` only exist on the A64
+  builder path in this port; on x86_64 the JIT is X64. Dumping "the assembly"
+  from `create_native_function` produces nothing on x86.
+- `luaur-compile --codegenasm <file>` prints the X64 text assembly, and
+  `--codegenir` prints IR that is annotated with bytecode + lowering decisions.
+  Both are far faster than a rebuild-and-crash loop.
+- `luaur-compile` takes the mode as `--codegenasm`, not `--mode=codegenasm`
+  (`main.rs` strips two leading characters before the lookup).
+- `conformance_codegen_suite` aborts on a SIGTRAP in one fixture when run as a
+  whole; drive it one fixture at a time to get a usable pass/fail table.

@@ -3,8 +3,11 @@ use crate::enums::ir_cmd::IrCmd;
 use crate::functions::builtin_check_double::builtin_check_double;
 use crate::functions::builtin_load_double::builtin_load_double;
 use crate::records::builtin_impl_result::BuiltinImplResult;
+use crate::records::ir_data::LBF_IR_MATH_LOG2;
 use crate::records::ir_builder::IrBuilder;
 use crate::records::ir_op::IrOp;
+use luaur_common::enums::luau_builtin_function::LuauBuiltinFunction;
+use luaur_vm::enums::lua_type::lua_Type;
 
 pub fn translate_builtin_math_log(
     build: &mut IrBuilder,
@@ -22,7 +25,7 @@ pub fn translate_builtin_math_log(
         };
     }
 
-    let mut libm_id = 12; // LBF_MATH_LOG
+    let mut libm_id = LuauBuiltinFunction::LBF_MATH_LOG as i32;
     let mut denom: Option<f64> = None;
 
     if nparams != 1 {
@@ -37,9 +40,9 @@ pub fn translate_builtin_math_log(
 
         let y_val = y.unwrap();
         if y_val == 2.0 {
-            libm_id = 256; // LBF_IR_MATH_LOG2
+            libm_id = LBF_IR_MATH_LOG2;
         } else if y_val == 10.0 {
-            libm_id = 13; // LBF_MATH_LOG10
+            libm_id = LuauBuiltinFunction::LBF_MATH_LOG10 as i32;
         } else {
             denom = Some(y_val.ln());
         }
@@ -62,7 +65,7 @@ pub fn translate_builtin_math_log(
     build.inst_ir_cmd_ir_op_ir_op(IrCmd::STORE_DOUBLE, ra_op, res);
 
     if ra != arg {
-        let const_tag = build.const_tag(0); // LUA_TNUMBER
+        let const_tag = build.const_tag(lua_Type::LUA_TNUMBER as u8);
         build.inst_ir_cmd_ir_op_ir_op(IrCmd::STORE_TAG, ra_op, const_tag);
     }
 

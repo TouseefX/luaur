@@ -379,8 +379,8 @@ jobs:
           # also accepts a filter, so just use that -- it is the same binary the
           # failing step used, and it avoids guessing at paths.
           cargo nextest run --locked -p luaur-conformance \
-            --test conformance_codegen_suite --no-fail-fast math --exact \
-            --nocapture > /tmp/m.txt 2>&1
+            --test conformance_codegen_suite --no-fail-fast math math --exact \
+            --nocapture > /tmp/m.txt 2>&1 || true
           say "rc=$? bytes=$(wc -c < /tmp/m.txt)"
           head -40 /tmp/m.txt | while IFS= read -r l; do say "|$l"; done
 

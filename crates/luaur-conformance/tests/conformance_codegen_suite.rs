@@ -155,6 +155,19 @@ fn apply_flags(name: &str) -> Vec<ScopedFastFlag> {
 fn setup_for(
     name: &str,
 ) -> Option<unsafe extern "C" fn(*mut luaur_vm::records::lua_state::lua_State)> {
+    use luaur_conformance::functions::conformance_c_yield_setup;
+    use luaur_conformance::functions::conformance_coverage_setup;
+    use luaur_conformance::functions::conformance_gc_setup;
+    use luaur_conformance::functions::conformance_iter_setup;
+    use luaur_conformance::functions::conformance_native_type_annotations_setup::{
+        conformance_native_type_annotations_setup as setup_native_types,
+    };
+    use luaur_conformance::functions::conformance_p_call_setup;
+    use luaur_conformance::functions::conformance_tables_setup;
+    use luaur_conformance::functions::conformance_tag_method_error_setup;
+    use luaur_conformance::functions::conformance_types_setup;
+    use luaur_conformance::functions::conformance_userdata_setup;
+    use luaur_conformance::functions::conformance_userdata_direct_access_setup;
     use luaur_conformance::functions::conformance_native_userdata_setup;
     use luaur_conformance::functions::conformance_vector_setup;
     use luaur_conformance::functions::setup_native_helpers::setup_native_helpers;
@@ -162,16 +175,40 @@ fn setup_for(
     match name {
         // Conformance.test.cpp wires setupNativeHelpers for these five; it is the
         // only reason `buffers`/`iter` can call is_native_if_supported at all.
-        "buffers" | "integers" | "integers_regspill" | "iter" | "native" => {
-            Some(setup_native_helpers)
-        }
+        "buffers" | "integers" | "integers_regspill" | "native" => Some(setup_native_helpers),
         // Conformance.test.cpp sets up the vector helpers (and, for
         // native_userdata, the userdata remapper) alongside the native ones.
         // The interpreter suite already has faithful composites for these; reuse
         // them instead of duplicating the lambdas.
-        "vector" | "native_types" => Some(conformance_vector_setup::conformance_vector_setup),
+        "vector" => Some(conformance_vector_setup::conformance_vector_setup),
         "native_userdata" => {
             Some(conformance_native_userdata_setup::conformance_native_userdata_setup)
+        }
+        // The rest of upstream's per-fixture setups. Several fixtures cannot run
+        // at all without them -- `coverage` dies at line 49 on
+        // "attempt to call a nil value" because `getcoverage` was never
+        // registered. Reuse the interpreter suite's implementations; they are
+        // the same functions upstream passes as lambdas.
+        "cyield" => Some(conformance_c_yield_setup::conformance_c_yield_setup),
+        "coverage" => {
+            Some(conformance_coverage_setup::conformance_coverage_setup)
+        }
+        "gc" => Some(conformance_gc_setup::conformance_gc_setup),
+        "iter" => Some(conformance_iter_setup::conformance_iter_setup),
+        "native_types" => Some(setup_native_types),
+        "pcall" => Some(conformance_p_call_setup::conformance_p_call_setup),
+        "tables" => Some(conformance_tables_setup::conformance_tables_setup),
+        "tmerror" => {
+            Some(conformance_tag_method_error_setup::conformance_tag_method_error_setup)
+        }
+        "types" => Some(conformance_types_setup::conformance_types_setup),
+        "userdata" => {
+            Some(conformance_userdata_setup::conformance_userdata_setup)
+        }
+        "udata_direct" => {
+            Some(
+                conformance_userdata_direct_access_setup::conformance_userdata_direct_access_setup,
+            )
         }
         _ => None,
     }

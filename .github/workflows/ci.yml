@@ -222,7 +222,7 @@ jobs:
                   if cur not in printed:
                       print("KIND %s %s" % (m.group(1), cur))
                   continue
-              if cur and cur not in printed and t.strip():
+              if cur and cur not in printed and t.strip() and t.strip() != "stdout ───":
                   printed.add(cur)
                   print("MSG  %s %s" % (cur, t.strip()[:160]))
           PYEOF

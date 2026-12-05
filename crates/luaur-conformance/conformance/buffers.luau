@@ -38,6 +38,10 @@ local function simple_byte_reads()
 
   buffer.writei8(b, 16, x)
 
+  -- TEMP PROBE: report entry vs exit native state through the panic message.
+  if native_check and not is_native_if_supported() then
+    error(string.format("PROBE entry=%s exit=%s", tostring(native_check), tostring(is_native_if_supported())))
+  end
   assert(not native_check or is_native_if_supported())
 end
 

@@ -277,16 +277,23 @@ jobs:
 
       # TEMPORARY diagnostic: surface the fmt diff as a check annotation so it
       # can be read without the Actions log (which is not reachable here).
-      - name: TEMP show fmt diff as annotation
+      - name: TEMP capture fmt diff
         if: failure()
         continue-on-error: true
         run: |
           cargo fmt --all
-          DIFF=$(git --no-pager diff -U0 | head -40)
-          DIFF="${DIFF//'%'/'%25'}"
-          DIFF="${DIFF//$'\n'/'%0A'}"
-          DIFF="${DIFF//$'\r'/'%0D'}"
-          echo "::error::FMTDIFF $DIFF"
+          git --no-pager diff > /tmp/fmtdiff.txt
+          echo "=== BEGIN FMT DIFF ==="
+          cat /tmp/fmtdiff.txt
+          echo "=== END FMT DIFF ==="
+
+      - name: TEMP upload fmt diff
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: fmtdiff
+          path: /tmp/fmtdiff.txt
 
   # The headline claim — the compiler, VM and type checker build for
   # wasm32-unknown-unknown with no C toolchain — verified on every push.

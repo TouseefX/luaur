@@ -204,30 +204,6 @@ jobs:
           for rec in broken:
               print("SNAPBROKEN " + json.dumps(rec))
           PYEOF
-          # Compact per-test first diagnostic: with `fail-fast = false` the
-          # suite reports every failure, but annotations only carry the first
-          # window, so without this the failure list is invisible.
-          cat > pertest.py <<'PYEOF'
-          import re
-          hdr = re.compile(
-              r"^\s+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK)"
-              r" \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
-          cur = None
-          printed = set()
-          for line in open("nextest.log", errors="replace"):
-              t = line.rstrip()
-              m = hdr.match(t)
-              if m:
-                  cur = m.group(2)
-                  if cur not in printed:
-                      print("KIND %s %s" % (m.group(1), cur))
-                  continue
-              if cur and cur not in printed and t.strip() and t.strip() != "stdout ───":
-                  printed.add(cur)
-                  print("MSG  %s %s" % (cur, t.strip()[:160]))
-          PYEOF
-          python3 pertest.py > pertest.txt 2>&1 || true
-          cut -c1-1800 pertest.txt | while IFS= read -r l; do echo "::error ::$l"; done
           python3 summarize.py > snap.txt 2>/dev/null || true
           cat snap.txt
           # The SNAP lines land on step stdout, which is not readable from a
@@ -236,6 +212,37 @@ jobs:
           # failed and *how* they died, so mirror them as annotations.
           grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
             | while IFS= read -r l; do echo "::error ::$l"; done
+
+          # One line per failing test naming *why* it failed. The reason is the
+          # Lua-level message just below the test's panic line (e.g.
+          # "buffers.luau:41: assertion failed!"), which is what anyone acting
+          # on the failure needs; the panic location is always the harness.
+          cat > reason.py <<'PYEOF'
+          import re
+          hdr = re.compile(
+              r"^\s+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK)"
+              r" \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
+          line_re = re.compile(r"^(\S+\.luau:\d+: .+|[a-z_]+::[a-z_0-9]+.*)$")
+          cur = None
+          out = []
+          for line in open("nextest.log", errors="replace"):
+              t = line.strip()
+              m = hdr.match(line.rstrip())
+              if m:
+                  cur = {"kind": m.group(1), "test": m.group(2), "why": None}
+                  out.append(cur)
+                  continue
+              if cur is None or cur["why"] is not None:
+                  continue
+              if t.startswith("thread ") or t.startswith("stdout") or not t:
+                  continue
+              if line_re.match(t):
+                  cur["why"] = t[:150]
+          for r in out:
+              print("TEST %-40s %-8s %s" % (r["test"], r["kind"], r["why"] or ""))
+          PYEOF
+          python3 reason.py > reason.txt 2>&1 || true
+          cut -c1-1800 reason.txt | while IFS= read -r l; do echo "::error ::$l"; done
 
           # Keep the plain failure lines (not the long payloads) for annotations.
           ANSI='s/\x1b\[[0-9;]*m//g'

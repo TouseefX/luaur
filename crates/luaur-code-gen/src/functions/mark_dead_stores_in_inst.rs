@@ -125,8 +125,9 @@ fn visit_vm_reg_defs_uses(
                 // Only LOP_FASTCALL3 lowering is allowed to have third optional argument
                 if count >= 3 && inst.ops[4].kind() == IrOpKind::Undef {
                     CODEGEN_ASSERT!(
-                        inst.ops[3].kind()
-                            == IrOpKind::VmReg && vm_reg_op(inst.ops[3]) == vm_reg_op(inst.ops[2]) + 1
+                        inst.ops[3].kind() == IrOpKind::VmReg
+                            && vm_reg_op(inst.ops[3])
+                                == vm_reg_op(inst.ops[2]) + 1
                     );
 
                     state.use_range(vm_reg_op(inst.ops[2]), count);

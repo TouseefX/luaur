@@ -13,7 +13,8 @@ impl AssemblyBuilderX64 {
         code: u8,
     ) {
         CODEGEN_ASSERT!(
-            lhs.cat == CategoryX64::reg && (rhs.cat == CategoryX64::reg
+            lhs.cat == CategoryX64::reg
+                && (rhs.cat == CategoryX64::reg
                 || rhs.cat == CategoryX64::mem)
         );
 

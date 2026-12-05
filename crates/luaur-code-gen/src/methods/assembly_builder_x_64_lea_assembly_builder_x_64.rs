@@ -11,8 +11,9 @@ impl AssemblyBuilderX64 {
         }
 
         CODEGEN_ASSERT!(
-            lhs.cat
-                == CategoryX64::reg && rhs.cat == CategoryX64::mem && rhs.memSize == SizeX64::none
+            lhs.cat == CategoryX64::reg
+                && rhs.cat == CategoryX64::mem
+                && rhs.memSize == SizeX64::none
         );
         CODEGEN_ASSERT!(
             rhs.base == crate::records::register_x_64::RegisterX64::rip

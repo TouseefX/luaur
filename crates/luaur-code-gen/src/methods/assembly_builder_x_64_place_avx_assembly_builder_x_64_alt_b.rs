@@ -17,9 +17,12 @@ impl AssemblyBuilderX64 {
     ) {
         // Avoid CODEGEN_ASSERT! due to assert_call_handler signature mismatch in this crate.
         CODEGEN_ASSERT!(
-            (dst.cat == CategoryX64::mem && src.cat == CategoryX64::reg)
-                || (dst.cat == CategoryX64::reg && src.cat == CategoryX64::mem)
-                || (dst.cat == CategoryX64::reg && src.cat == CategoryX64::reg)
+            (dst.cat == CategoryX64::mem
+                && src.cat == CategoryX64::reg)
+                || (dst.cat == CategoryX64::reg
+                && src.cat == CategoryX64::mem)
+                || (dst.cat == CategoryX64::reg
+                && src.cat == CategoryX64::reg)
         );
 
         if self.log_text {

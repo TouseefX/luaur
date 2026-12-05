@@ -3244,8 +3244,9 @@ impl IrLoweringX64 {
                 IrCmd::CMP_ANY => {
                     {
                         CODEGEN_ASSERT!(
-                            (*get_op_mut(inst, (((0) as u32) as u32))).kind()
-                                == IrOpKind::VmReg && (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::VmReg
+                            (*get_op_mut(inst, (((0) as u32) as u32))).kind() == IrOpKind::VmReg
+                                && (*get_op_mut(inst, (((1) as u32) as u32))).kind()
+                                    == IrOpKind::VmReg
                         );
                         let mut cond = condition_op((*get_op_mut(inst, 2)));
 

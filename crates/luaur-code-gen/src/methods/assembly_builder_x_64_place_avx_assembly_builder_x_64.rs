@@ -15,8 +15,8 @@ impl AssemblyBuilderX64 {
     ) {
         CODEGEN_ASSERT!(dst.cat == crate::enums::category_x_64::CategoryX64::reg);
         CODEGEN_ASSERT!(
-            src.cat == crate::enums::category_x_64::CategoryX64::reg ||
-            src.cat == crate::enums::category_x_64::CategoryX64::mem
+            src.cat == crate::enums::category_x_64::CategoryX64::reg
+                || src.cat == crate::enums::category_x_64::CategoryX64::mem
         );
 
         if self.log_text {

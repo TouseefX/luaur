@@ -8,7 +8,8 @@ impl IrBuilder {
         self.active_block_idx = block.index();
 
         CODEGEN_ASSERT!(
-            target.start == !0u32 || target.start == self.function.instructions.len() as u32
+            target.start == !0u32
+                || target.start == self.function.instructions.len() as u32
         );
 
         target.start = self.function.instructions.len() as u32;

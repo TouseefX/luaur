@@ -11,8 +11,8 @@ impl AssemblyBuilderX64 {
         }
 
         CODEGEN_ASSERT!(
-            dst.size() == crate::enums::size_x_64::SizeX64::dword ||
-            dst.size() == crate::enums::size_x_64::SizeX64::qword
+            dst.size() == crate::enums::size_x_64::SizeX64::dword
+                || dst.size() == crate::enums::size_x_64::SizeX64::qword
         );
 
         self.place_rex_register_x_64(dst);

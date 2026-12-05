@@ -3361,7 +3361,8 @@ impl IrLoweringX64 {
 
                         let mut cond = condition_op((*get_op_mut(inst, 2)));
                         CODEGEN_ASSERT!(
-                            cond == IrCondition::Equal || cond == IrCondition::NotEqual
+                            cond == IrCondition::Equal
+                                || cond == IrCondition::NotEqual
                         );
                         let mut condX64 = get_condition_int(cond);
 
@@ -3399,7 +3400,8 @@ impl IrLoweringX64 {
 
                         let mut cond = condition_op((*get_op_mut(inst, 4)));
                         CODEGEN_ASSERT!(
-                            cond == IrCondition::Equal || cond == IrCondition::NotEqual
+                            cond == IrCondition::Equal
+                                || cond == IrCondition::NotEqual
                         );
 
                         // Check tag equality first
@@ -3620,8 +3622,7 @@ impl IrLoweringX64 {
                 IrCmd::JUMP_EQ_TAG => {
                     CODEGEN_ASSERT!(
                         (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Inst
-                            || (*get_op_mut(inst, (((1) as u32) as u32))).kind()
-                                == IrOpKind::Constant
+                            || (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Constant
                     );
                     let mut opb =
                         if (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Inst {
@@ -4964,8 +4965,7 @@ impl IrLoweringX64 {
                         // Constant tags which don't require boolean value check should've been removed in constant folding
                         CODEGEN_ASSERT!(
                             (*get_op_mut(inst, (((0) as u32) as u32))).kind() != IrOpKind::Constant
-                                || self.tag_op((*get_op_mut(inst, 0)))
-                                    == lua_Type::LUA_TBOOLEAN as u8
+                                || self.tag_op((*get_op_mut(inst, 0))) == lua_Type::LUA_TBOOLEAN as u8
                         );
 
                         let mut skip = Label::default();

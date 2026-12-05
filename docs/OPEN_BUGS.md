@@ -1521,3 +1521,28 @@ LUAU_ASSERT failed: self.vm_reg_dependent[reg as usize] == k_invalid_inst_idx
 This is the assert that fires all over CI output. Both sites now match
 upstream. `native` still fails, but on a different path, and there are no
 suite regressions (40/54 before and after).
+
+## 20. The `integer` library was opened empty, under the wrong name
+
+Two independent defects in `luaopen_integer` / `lua_l_openlibs`, both of which
+looked like a missing feature rather than a wiring bug:
+
+1. **`INT64LIB` was a single null terminator.** All 38 integer functions
+   (`integer.add`, `integer.div`, … — `luaur_vm::functions::int_64_*`) had
+   already been ported, but the registration table that `luaopen_integer`
+   hands to `luaL_register` contained no entries. So `integer` came out as an
+   empty table and every fixture died on
+   `attempt to index nil with 'add'`.
+2. **The library was registered as `int64`, not `integer`.** `linit.cpp` uses
+   `LUA_INTLIBNAME`, which `lualib.h:154` defines as `"integer"`. The port
+   hardcoded `c"int64"`, so even a populated table would not have been
+   reachable as `integer`.
+
+Both now match upstream: the table lists every entry from `int64lib[]` in
+`lintlib.cpp`, in the same order, and the global name is `"integer"`.
+
+`types` now passes (41/54). `integers` gets from line 10 to line 139 — its
+remaining failures are VM-level, not codegen: integer `<`, `<=` and arithmetic
+inside `luaV_lessthan`/`luaV_doarithimpl` have no `LUA_TINTEGER` case in the
+port, so `integer.minsigned < 0i` is "attempt to compare integer < integer".
+That is the next piece of work for `integers`.

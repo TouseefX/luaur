@@ -981,3 +981,74 @@ Recorded because each one silently produces a *false pass*:
   A one-row-per-helper table picks one and flags the other.
 - `None == 0` is `False` in Python but a *missing* parse and a legitimate
   literal `0` (AVX_NP) look identical unless checked. Both must be handled.
+
+## 7. `emit_abort` branched where upstream defines a label — fixed
+
+`AssemblyBuilderA64` had the no-arg `set_label()` but was missing the
+`setLabel(Label&)` overload entirely, and `emit_abort` papered over the gap:
+
+```rust
+build.place_b(core::ptr::null(), abort, 0);   // commented "setLabel(abort)"
+```
+
+`place_b` emits a **B instruction** and calls `patch_label`, which only
+registers or resolves a fixup — it never writes `label_locations`. So `abort`
+stayed at `~0u`, `finalize`'s
+`CODEGEN_ASSERT(label_locations[label - 1] != ~0u)` fired on the dangling fixup,
+and `LUAU_DEBUGBREAK` (`int 3`) surfaced as a bare SIGILL.
+
+Fixed in `4f84c28a`: the overload is added, mirroring upstream
+`AssemblyBuilderA64::setLabel(Label&)` including its `nextLabel++`-before-
+`getCodeSize()` ordering, and `emit_abort` uses it. It now emits exactly
+upstream's `b / setLabel / udf / setLabel` with no spurious B instructions.
+
+`check_a64_labels.py` treats it as a definer, and the pre-fix code is confirmed
+caught (`decl 3839 arm 3838 label 'abort'`).
+
+**This did not clear `udata_direct`.** It was a real defect on the `Undef`
+branch path, but the fixture still SIGILLs (see below).
+
+## 8. Two things about the remaining traps, established by experiment
+
+Not theories — both were run.
+
+**`math` prints nothing, at any stage.** Run the suite binary under nextest with
+`--nocapture`, isolated: `SIGSEGV [0.44s] (1/1) math`, `rc=139`, and the whole
+captured output is compiler warnings. No panic message, no assertion, no
+`Failure:` line, nothing on stderr. It is a genuine segfault, not an unwinding
+path, so `RUST_BACKTRACE` has nothing to report and there is no message to
+grep. Without a debugger there is no fault site to fix.
+
+**The all-zero `udf()` word is not the `udata_direct` cause.** `udf()` emits
+`0x00000000`; on x86, if that word were ever executed by the A64 decoder it
+would decode as `add [rax], al` and fault — which matches "SIGILL with no
+message". Tested by patching it to `brk #1` (`0xD4200020`), also an
+illegal-instruction encoding but non-zero so it cannot decode as a valid
+instruction. `udata_direct` still SIGILLed identically, so that hypothesis is
+dead. Run `47540313673`.
+
+Both traps therefore need a debugger on a runner that has one, or a Rust
+toolchain in the development sandbox. Everything else is guesswork and has been
+stopped.
+
+## 9. Reading the check-run back over the API
+
+The job log and the artifacts bucket both redirect to
+`productionresultssa*.blob.core.windows.net`, which is not reachable here. What
+*is* reachable is `GET /repos/{o}/{r}/check-runs/{id}/annotations`, so the CI
+reporter mirrors its findings into annotations. Hard-won details:
+
+- GitHub caps annotations **per step** at roughly 13. The reporter step spends
+  its budget on `SNAP*`/`SITES`, so anything else emitted from that step is
+  silently dropped. The per-test `TEST` reasons were invisible for exactly this
+  reason until they moved to their own step (`Report failure reasons`).
+- Annotations produced by a step marked `continue-on-error: true` are not
+  collected.
+- `::notice::` never surfaced; the `::error ::` form does.
+- A `run:` block scalar is corrupted by a line inside it that starts with `|`
+  — the key becomes `run: |<junk>` and the step runs a bogus command while
+  reporting success. Validate with a YAML parser and assert the body is the
+  expected multi-line script before pushing.
+
+`docs/OPEN_BUGS.md` §5 previously listed the blocked channels; this supersedes
+that list with the one that works.

@@ -275,22 +275,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: TEMP fmt diff chunks
+      - name: TEMP bisect fmt failure
         if: failure()
         continue-on-error: true
         run: |
-          # Ask rustfmt for its own diagnostics on the whole tree.
-          cargo fmt --all --check 2>&1 | head -40 > /tmp/chk.txt || true
-          echo "::error::CHK::$(tr '\n' '|' < /tmp/chk.txt | fold -w 800 | head -8 | tr '\n' '~')"
-          cargo fmt --all 2>/tmp/fmterr.txt || true
-          echo "::error::FMTERR::$(tr '\n' '|' < /tmp/fmterr.txt | fold -w 800 | head -6 | tr '\n' '~')"
-          git --no-pager diff -U0 | tr '\n' '|' | fold -w 900 > /tmp/one.txt
-          n=1
-          while IFS= read -r line; do
-            echo "::error::FMT$n::$line"
-            n=$((n+1))
-            [ $n -gt 12 ] && break
-          done < /tmp/one.txt
+          cargo fmt --all --check; echo "ALL_EXIT=$?"
+          for c in crates/*/; do
+            n=$(basename "$c")
+            cargo fmt -p "$n" --check >/dev/null 2>&1
+            rc=$?
+            if [ $rc -ne 0 ] && [ $rc -ne 1 ]; then
+              echo "::error::CRATE $n exit=$rc"
+            fi
+            echo "crate $n exit=$rc"
+          done
 
   # The headline claim — the compiler, VM and type checker build for
   # wasm32-unknown-unknown with no C toolchain — verified on every push.

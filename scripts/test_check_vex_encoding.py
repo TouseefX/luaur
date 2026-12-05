@@ -44,6 +44,20 @@ CASES = [
         "            0x4a,\n            0x66,\n",
         1,
     ),
+    (
+        "vroundss: opcode 0x0a in the mode slot",
+        "assembly_builder_x_64_vroundss.rs",
+        "            0x3A,\n            0x66,\n",
+        "            0x0a,\n            0x66,\n",
+        1,
+    ),
+    (
+        "vcmpeqps: opcode 0xc2 in the mode slot",
+        "assembly_builder_x_64_vcmpeqps.rs",
+        "            0x0F,\n            0x00,\n",
+        "            0xc2,\n            0,\n",
+        1,
+    ),
     ("CONTROL: unmodified tree must stay green", None, None, None, 0),
 ]
 

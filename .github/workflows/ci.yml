@@ -162,7 +162,7 @@ jobs:
           python3 - <<'PYEOF'
           lines = [l.rstrip()[:190] for l in open("diag.txt") if l.strip()]
           for l in lines:
-              print("::notice title=DIAG::" + l.replace("%", "%25").replace("\r", "%0D"))
+              print("::notice::DIAG " + l.replace("%", "%25").replace("\r", "%0D"))
           PYEOF
 
       # Annotations are capped per step and unrelated log lines would eat the

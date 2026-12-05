@@ -3361,8 +3361,7 @@ impl IrLoweringX64 {
 
                         let mut cond = condition_op((*get_op_mut(inst, 2)));
                         CODEGEN_ASSERT!(
-                            cond == IrCondition::Equal
-                                || cond == IrCondition::NotEqual
+                            cond == IrCondition::Equal || cond == IrCondition::NotEqual
                         );
                         let mut condX64 = get_condition_int(cond);
 
@@ -3400,8 +3399,7 @@ impl IrLoweringX64 {
 
                         let mut cond = condition_op((*get_op_mut(inst, 4)));
                         CODEGEN_ASSERT!(
-                            cond == IrCondition::Equal
-                                || cond == IrCondition::NotEqual
+                            cond == IrCondition::Equal || cond == IrCondition::NotEqual
                         );
 
                         // Check tag equality first

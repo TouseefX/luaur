@@ -89,9 +89,7 @@ impl IrValueLocationTracking {
 
         if needs_reload {
             CODEGEN_ASSERT!(
-                !function
-                    .find_restore_location_u32_bool(inst_idx, false)
-                    .lazy
+                !function .find_restore_location_u32_bool(inst_idx, false) .lazy
             );
 
             if let Some(callback) = self.restore_callback {

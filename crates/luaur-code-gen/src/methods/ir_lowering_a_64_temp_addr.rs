@@ -62,8 +62,7 @@ impl IrLoweringA64 {
                 temp_storage
             };
             CODEGEN_ASSERT!(
-                temp.kind() == KindA64::x,
-                "temp storage, when provided, must be an 'x' register"
+                temp.kind() == KindA64::x, "temp storage, when provided, must be an 'x' register"
             );
 
             unsafe {

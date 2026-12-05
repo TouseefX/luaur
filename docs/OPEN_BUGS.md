@@ -356,7 +356,13 @@ native mode mid-function (a fallback path clearing/never renewing
 `IrCmd`s and `CHECK_BUFFER_LEN` are implemented and `buffer.create`/`len`/
 `readi8`/`writei8` all return correct values in the same run.
 
-That is the remaining §1b work.
+That is the remaining §1b work, and it is **one fixture out of 120**. Note the
+guard change that got macOS green: the suite's vacuous-pass assertion used to
+`assert_ne!(supported, 0)`, which fails on macOS (no X64/Darwin backend) and made
+a missing backend look like a JIT defect. It now skips with a reason. The
+formatting gate is green again as well; several rounds of it were my own
+line-break guesses rather than real findings, which is why the diagnostic that
+dumps rustfmt's own diff is worth keeping in mind.
 
 ## 1c. Experimental-feature coverage: what is flag-gated and unported
 

@@ -344,6 +344,10 @@ jobs:
             | while IFS= read -r l; do echo "::error ::$l"; done
           grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
             | while IFS= read -r l; do echo "::error ::$l"; done
+          # One annotation per failing test naming *why* it failed. reason.py
+          # already computes this; without it a signal death is only a kind.
+          grep -E "^TEST " snap.txt | cut -c1-900 \
+            | while IFS= read -r l; do echo "::error ::$l"; done
 
           # One line per failing test naming *why* it failed. The reason is the
           # Lua-level message just below the test's panic line (e.g.

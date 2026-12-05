@@ -357,9 +357,17 @@ mistake:
    failure, but a check run only surfaces the first window of annotations. The
    repo's own `summarize.py` already computed the real list and wrote it to
    step stdout; it was never mirrored into an annotation, so it was invisible
-   from a check run. `SNAPCOUNT` now says 30 tests / 30 `FAIL` / 6 `SIGTRAP` /
-   6 `SIGILL` on every run, unchanged. That mirroring is the fix for the
-   observability gap, not a diagnostic hack to be removed.
+   from a check run. That mirroring is the fix for the observability gap, not
+   a diagnostic hack to be removed.
+
+3. **"30 failures and 6 trapping fixtures"** — also wrong, and wrong in the
+   same family of ways. nextest prints a failing test *twice*: once inline as
+   it runs, and once again in its trailing recap block. `summarize.py` matched
+   both because `FAIL [dur] (n/N) binary test` has that shape in each, so every
+   count it produced was exactly double. `SNAPKINDS` and `SNAPCOUNT` now
+   deduplicate on `(binary, test)`. The real figures are **15 failures** and
+   **3 trapping fixtures**, each appearing twice. Treat any earlier count in
+   this file that is a clean multiple of two as suspect.
 
 2. **"the failure moves between fixtures"** — wrong for the same reason: the
    annotation window happened to show a different fixture each time. The
@@ -395,7 +403,7 @@ would `SIGILL`.
 
 **This was converted and then reverted.** The conversion compiled and was
 fidelity-correct, but `SNAPCOUNT` was byte-identical before and after, so it is
-not the cause of the six signals on its own and was not worth carrying across
+not the cause of the trapping fixtures on its own and was not worth carrying across
 37 files of hand-wrapped conditions without evidence. It is recorded here so
 the next attempt starts from the finding. Two warnings for that attempt: the
 existing comment at those sites says they avoid a `assert_call_handler`
@@ -419,9 +427,10 @@ already does. The two had drifted: six `Luau*` flags were missing. Four of them
 gate VM paths the port implements (`get_builtin_function_id.rs:227`,
 `lua_gc.rs:41`, `str_gsub.rs:137`, `str_split.rs:26`), so they were added.
 
-**The result was worse, not better**: `SNAPKINDS` went from
-`{FAIL: 30, SIGTRAP: 6, SIGILL: 6}` to `{FAIL: 30, SIGTRAP: 8, SIGILL: 6}`. The
-fast paths those flags gate are not sound in this port. The change was reverted.
+**The result was worse, not better**: `SIGTRAP` went from 6 to 8 (these were
+the old double-counted figures — i.e. 3 -> 4 real trapping fixtures; the
+direction of the change is unaffected). The fast paths those flags gate are not
+sound in this port. The change was reverted.
 
 Two flags remain deliberately out of `set_all_flags` for structural reasons, and
 should stay out until the underlying work lands:

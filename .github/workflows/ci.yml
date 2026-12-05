@@ -151,15 +151,26 @@ jobs:
 
           tests = []
           cur = None
-          fail_re = re.compile(r"FAIL \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
+          ## nextest prints a test twice when it fails: once inline as it runs,
+          ## and once again in the trailing "*Final*" recap block. Both carry
+          ## the same "FAIL [dur] (n/N) binary test" shape, so a plain scan
+          ## double-counts every failure. Key on (binary, test) and let the
+          ## recap update the record instead of appending a second one.
+          fail_re = re.compile(r"FAIL \[.*?\] \(\s*\d+/\d+\) (\S+) (\S+)$")
           side_re = re.compile(r"\s*(left|right): (.*)$")
+          seen = {}
 
           for line in open("nextest.log", errors="replace"):
               text = line.rstrip()
               m = fail_re.search(text)
               if m:
-                  cur = {"test": m.group(1), "pairs": []}
-                  tests.append(cur)
+                  key = (m.group(1), m.group(2))
+                  if key in seen:
+                      cur = seen[key]
+                  else:
+                      cur = {"test": m.group(2), "pairs": []}
+                      seen[key] = cur
+                      tests.append(cur)
                   continue
               m = side_re.match(text)
               if not m or cur is None:
@@ -192,11 +203,15 @@ jobs:
               r"^\s+(FAIL|ABORT|SIGTRAP|SIGSEGV|SIGABRT|SIGILL|SIGBUS|TIMEOUT|LEAK)"
               r" \[.*?\] \(\s*\d+/\d+\) (\S+) (\S+)$"
           )
+          seen_kind = set()
           for line in open("nextest.log", errors="replace"):
               m = kind_re.match(line.rstrip())
               if not m:
                   continue
               kind, binary, name = m.groups()
+              if (binary, name) in seen_kind:
+                  continue
+              seen_kind.add((binary, name))
               kinds[kind] = kinds.get(kind, 0) + 1
               if kind != "FAIL":
                   broken.append({"kind": kind, "test": name})

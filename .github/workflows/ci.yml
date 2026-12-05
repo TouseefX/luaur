@@ -204,6 +204,28 @@ jobs:
           for rec in broken:
               print("SNAPBROKEN " + json.dumps(rec))
           PYEOF
+          # Compact per-test first diagnostic: with `fail-fast = false` the
+          # suite reports every failure, but annotations only carry the first
+          # window, so without this the failure list is invisible.
+          cat > pertest.py <<'PYEOF'
+          import re
+          hdr = re.compile(r"^\s+(\w+) \[.*?\] \(\s*\d+/\d+\) \S+ (\S+)$")
+          cur = None
+          printed = set()
+          for line in open("nextest.log", errors="replace"):
+              t = line.rstrip()
+              m = hdr.match(t)
+              if m:
+                  cur = m.group(2)
+                  if cur not in printed:
+                      print("KIND %s %s" % (m.group(1), cur))
+                  continue
+              if cur and cur not in printed and t.strip():
+                  printed.add(cur)
+                  print("MSG  %s %s" % (cur, t.strip()[:160]))
+          PYEOF
+          python3 pertest.py > pertest.txt 2>&1 || true
+          cut -c1-1800 pertest.txt | while IFS= read -r l; do echo "::error ::$l"; done
           python3 summarize.py > snap.txt 2>/dev/null || true
           cat snap.txt
           # The SNAP lines land on step stdout, which is not readable from a

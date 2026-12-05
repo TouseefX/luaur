@@ -3620,7 +3620,8 @@ impl IrLoweringX64 {
                 IrCmd::JUMP_EQ_TAG => {
                     CODEGEN_ASSERT!(
                         (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Inst
-                            || (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Constant
+                            || (*get_op_mut(inst, (((1) as u32) as u32))).kind()
+                                == IrOpKind::Constant
                     );
                     let mut opb =
                         if (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Inst {

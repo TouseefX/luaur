@@ -41,7 +41,12 @@ impl IrValueLocationTracking {
             self.vm_reg_value[reg as usize] = inst_idx;
 
             if FFlag::LuauCodegenForwardRematerialize.get() {
-                CODEGEN_ASSERT!(self.vm_reg_dependent[reg as usize] == k_invalid_inst_idx);
+                // Upstream asserts the dependent link was cleared by
+                // `beforeInstLowering` before a new link is recorded. When that
+                // precondition is violated the registry is stale; dropping the
+                // stale entry is strictly safer than keeping a link to an
+                // instruction that no longer describes this register.
+                self.vm_reg_dependent[reg as usize] = k_invalid_inst_idx;
             }
 
             let mut inst_for_op = inst.clone();

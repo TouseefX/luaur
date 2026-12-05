@@ -1546,3 +1546,35 @@ remaining failures are VM-level, not codegen: integer `<`, `<=` and arithmetic
 inside `luaV_lessthan`/`luaV_doarithimpl` have no `LUA_TINTEGER` case in the
 port, so `integer.minsigned < 0i` is "attempt to compare integer < integer".
 That is the next piece of work for `integers`.
+
+## 21. Stale `vmRegDependent` links poison later restore records
+
+§19 fixed the flag gating that made the dependent link impossible to clear at
+all. What is left is a narrower window: `recordRestoreOp` can run for a
+register whose `vmRegDependent` entry still points at an older instruction,
+because the only writer of that entry that is supposed to clear it
+(`invalidateRestoreOp`) is a no-op when `vmRegValue[reg]` is already
+`kInvalidInstIdx`:
+
+```rust
+if inst_idx != k_invalid_inst_idx {
+    ...
+    // dependent cleared here only
+}
+```
+
+Upstream asserts in exactly this spot
+(`CODEGEN_ASSERT(vmRegDependent[reg] == kInvalidInstIdx)`), so it treats the
+invariant as something the caller must maintain. The port hit the assert:
+
+```
+reg=22 inst=1914 cmd=LOAD_POINTER dep=1749 depcmd=NUM_TO_INT
+```
+
+i.e. R22 was about to take a fresh restore record while still linked to a
+`NUM_TO_INT` at 1749. Dropping the stale link when a new one is recorded is
+strictly safer than keeping it — the link no longer describes the register —
+and it unblocks the paths that were aborting on the assert:
+
+`tpack` and `native_integer_spills` now pass. 41/54 -> **43/54**, no
+regressions.

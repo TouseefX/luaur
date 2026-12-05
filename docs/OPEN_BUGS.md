@@ -1352,3 +1352,33 @@ worth verifying against `TValue` / `LuaNode` / `TKey`.
 
 Result: **40/54**, no regressions (base was 33/54). `gc`, `pm` and `strings`
 now pass.
+
+## 16. `LuauBuffer` did not reproduce the C++ `alignas(8)` layout
+
+`LuauBuffer` mirrored `alignas(8) char data[1]` with a `[u64; 0]` field. A
+zero-sized array does not raise the alignment of the field that follows it,
+so the layout came out as:
+
+```
+C++   tt/marked/memcat=0..3  len=4  data=8   sizeof=16   (verified with cc)
+Rust  tt/marked/memcat=0..3  len=4  data=15  sizeof=16
+```
+
+`bufferAddrOp` computed the data offset as `size_of::<LuauBuffer>() - 1`,
+which is the same number *only because* `sizeof` happens to be 16 in both —
+it silently encoded 15 instead of 8. Every `buffer.readi32`/`writei8`/etc.
+through a register index was therefore 7 bytes past where the payload starts.
+
+Fixed by using an `#[repr(align(8))]` zero-sized marker for the padding and
+exposing `offset_of_data` alongside `offset_of_len`, with compile-time
+assertions pinning the two offsets to the values `cc` reports for the C++
+struct:
+
+```rust
+const _: () = assert!(offset_of_data == 8);
+const _: () = assert!(offset_of_len == 4);
+```
+
+`buffers` now gets past its first assert (`buffers.luau:41`, which failed
+with the raw-layout mismatch) and stops later in the file — the remaining
+`buffers` failure is tracked separately in §17.

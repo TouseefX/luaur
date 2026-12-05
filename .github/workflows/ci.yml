@@ -77,6 +77,8 @@ jobs:
         run: |
           set -o pipefail
           cargo build --workspace --locked --message-format=short 2>&1 | tee build.log
+          grep -E "^(crates|error)" build.log | head -40 | cut -c1-1800 \
+            | while IFS= read -r l; do echo "::error ::BUILD $l"; done || true
 
       # Mirror each rustc error into an annotation, which is readable without
       # paging through the raw log.

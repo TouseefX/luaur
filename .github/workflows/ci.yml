@@ -148,6 +148,7 @@ jobs:
         continue-on-error: true
         run: |
           set -x
+          cargo nextest run --workspace --locked --no-run > /dev/null 2>&1 || true
           BIN=$(find target/debug/deps -name 'conformance_codegen_suite-*' -type f -executable | head -1)
           echo "BIN=$BIN"
           : > diag.txt
@@ -160,10 +161,14 @@ jobs:
           # this run gets inspected, so push the output out as check-run
           # annotations, which the API does return.
           python3 - <<'PYEOF'
-          lines = [l.rstrip()[:190] for l in open("diag.txt") if l.strip()]
-          for l in lines:
-              print("::notice::DIAG " + l.replace("%", "%25").replace("\r", "%0D"))
+          with open("diag.txt") as f, open("annotations.txt", "w") as out:
+              for line in f:
+                  line = line.rstrip()
+                  if not line:
+                      continue
+                  out.write("::notice::DIAG " + line[:190].replace("%", "%25") + "\n")
           PYEOF
+          test -s annotations.txt && cat annotations.txt || echo "no diag lines"
 
       # Annotations are capped per step and unrelated log lines would eat the
       # budget, so match only nextest's own report lines. The full log is also

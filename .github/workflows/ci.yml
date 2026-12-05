@@ -275,6 +275,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: TEMP fmt diff chunks
+        if: failure()
+        continue-on-error: true
+        run: |
+          cargo fmt --all
+          git --no-pager diff -U0 | tr '\n' '|' | fold -w 900 > /tmp/one.txt
+          n=1
+          while IFS= read -r line; do
+            echo "::error::FMT$n::$line"
+            n=$((n+1))
+            [ $n -gt 12 ] && break
+          done < /tmp/one.txt
+
   # The headline claim — the compiler, VM and type checker build for
   # wasm32-unknown-unknown with no C toolchain — verified on every push.
   wasm:

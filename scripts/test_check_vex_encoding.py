@@ -19,7 +19,7 @@ CASES = [
     (
         "vcmpltss: opcode 0xc2 in the mode slot",
         "assembly_builder_x_64_vcmpltss.rs",
-        "            0x0F,\n            0xF3,\n",
+        "            0x0F, // AVX_0F\n            0xF3, // AVX_F3\n",
         "            0xc2,\n            0x0f,\n",
         1,
     ),
@@ -54,7 +54,7 @@ CASES = [
     (
         "vcmpeqps: opcode 0xc2 in the mode slot",
         "assembly_builder_x_64_vcmpeqps.rs",
-        "            0x0F,\n            0x00,\n",
+        "            0x0F, // AVX_0F\n            0x00, // AVX_NP\n",
         "            0xc2,\n            0,\n",
         1,
     ),

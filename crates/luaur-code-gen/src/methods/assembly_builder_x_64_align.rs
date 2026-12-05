@@ -4,9 +4,7 @@ use crate::records::assembly_builder_x_64::AssemblyBuilderX64;
 
 impl AssemblyBuilderX64 {
     pub fn align(&mut self, alignment: u32, data: AlignmentDataX64) {
-        if !((alignment & (alignment - 1)) == 0) {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
+        CODEGEN_ASSERT!((alignment & (alignment - 1)) == 0);
 
         let size = self.get_code_size();
         let pad = ((size + alignment - 1) & !(alignment - 1)) - size;

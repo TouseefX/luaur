@@ -12,9 +12,7 @@ impl AssemblyBuilderX64 {
             self.log_append(format_args!(",{:X}h\n", imm as u64));
         }
 
-        if !(lhs.size() == SizeX64::qword) {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
+        CODEGEN_ASSERT!(lhs.size() == SizeX64::qword);
 
         self.place_rex_register_x_64(lhs);
         self.place(OP_PLUS_REG(0xb8, lhs.index()));

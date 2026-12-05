@@ -21,12 +21,8 @@ impl AssemblyBuilderX64 {
             bits: (1u8 << RegisterX64::INDEX_SHIFT) | SizeX64::byte as u8,
         };
 
-        if !(lhs.cat == CategoryX64::reg || lhs.cat == CategoryX64::mem) {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
-        if !(rhs.cat == CategoryX64::imm || (rhs.cat == CategoryX64::reg && rhs.base == cl)) {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
+        CODEGEN_ASSERT!(lhs.cat == CategoryX64::reg || lhs.cat == CategoryX64::mem);
+        CODEGEN_ASSERT!(rhs.cat == CategoryX64::imm || (rhs.cat == CategoryX64::reg && rhs.base == cl));
 
         let size = lhs.base.size();
 
@@ -36,9 +32,7 @@ impl AssemblyBuilderX64 {
             self.place(if size == SizeX64::byte { 0xd0 } else { 0xd1 });
             self.place_mod_reg_mem(lhs, opreg, 0);
         } else if rhs.cat == CategoryX64::imm {
-            if !((rhs.imm as i8) as i32 == rhs.imm) {
-                luaur_common::LUAU_DEBUGBREAK!();
-            }
+            CODEGEN_ASSERT!((rhs.imm as i8) as i32 == rhs.imm);
 
             self.place(if size == SizeX64::byte { 0xc0 } else { 0xc1 });
             self.place_mod_reg_mem(lhs, opreg, 1);

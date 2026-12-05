@@ -7,13 +7,9 @@ use crate::records::operand_x_64::OperandX64;
 impl AssemblyBuilderX64 {
     pub fn vcvtsd2ss(&mut self, dst: OperandX64, src1: OperandX64, src2: OperandX64) {
         if src2.cat == CategoryX64::reg {
-            if !(src2.base.size() == SizeX64::xmmword) {
-                luaur_common::LUAU_DEBUGBREAK!();
-            }
+            CODEGEN_ASSERT!(src2.base.size() == SizeX64::xmmword);
         } else {
-            if !(src2.memSize == SizeX64::qword) {
-                luaur_common::LUAU_DEBUGBREAK!();
-            }
+            CODEGEN_ASSERT!(src2.memSize == SizeX64::qword);
         }
 
         let set_w = (if src2.cat == CategoryX64::reg {

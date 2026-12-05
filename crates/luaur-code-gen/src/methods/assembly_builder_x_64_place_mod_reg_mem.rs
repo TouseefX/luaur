@@ -42,12 +42,8 @@ impl AssemblyBuilderX64 {
                 self.place_imm_32(rhs.imm);
             } else if (base.index() & 0x7) == 0b100 {
                 // r12/sp-based addressing requires SIB
-                if !(rhs.scale == 1) {
-                    luaur_common::LUAU_DEBUGBREAK!();
-                }
-                if !(index == RegisterX64::noreg) {
-                    luaur_common::LUAU_DEBUGBREAK!();
-                }
+                CODEGEN_ASSERT!(rhs.scale == 1);
+                CODEGEN_ASSERT!(index == RegisterX64::noreg);
 
                 self.place(MOD_RM(mod_, regop, 0b100));
                 self.place(SIB(rhs.scale, 0b100, base.index()));
@@ -76,8 +72,7 @@ impl AssemblyBuilderX64 {
                 self.place(SIB(1, 0b100, 0b101));
                 self.place_imm_32(rhs.imm);
             }
-        } else {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
+        } else
+            CODEGEN_ASSERT!(false, "No encoding for this operand combination");
     }
 }

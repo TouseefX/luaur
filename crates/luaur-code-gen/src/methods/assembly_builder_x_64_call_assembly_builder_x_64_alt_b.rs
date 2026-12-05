@@ -11,9 +11,7 @@ impl AssemblyBuilderX64 {
         } else {
             op.memSize
         }) == SizeX64::qword;
-        if !check {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
+        CODEGEN_ASSERT!(check);
 
         if self.log_text {
             self.log_c_char_operand_x_64(c"call".as_ptr(), op);

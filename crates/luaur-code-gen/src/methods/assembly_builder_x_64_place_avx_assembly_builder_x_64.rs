@@ -13,14 +13,8 @@ impl AssemblyBuilderX64 {
         mode: u8,
         prefix: u8,
     ) {
-        if !(dst.cat == crate::enums::category_x_64::CategoryX64::reg) {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
-        if !(src.cat == crate::enums::category_x_64::CategoryX64::reg
-            || src.cat == crate::enums::category_x_64::CategoryX64::mem)
-        {
-            luaur_common::LUAU_DEBUGBREAK!();
-        }
+        CODEGEN_ASSERT!(dst.cat == crate::enums::category_x_64::CategoryX64::reg);
+        CODEGEN_ASSERT!(src.cat == crate::enums::category_x_64::CategoryX64::reg || src.cat == crate::enums::category_x_64::CategoryX64::mem);
 
         if self.log_text {
             self.log_c_char_operand_x_64_operand_x_64(name, dst, src);

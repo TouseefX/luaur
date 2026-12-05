@@ -115,7 +115,10 @@ jobs:
       # the class in ~0.1s instead of a two-minute test run.
       - name: Check A64 label definitions
         if: runner.os == 'Linux'
-        run: python3 scripts/check_a64_labels.py
+        run: |
+          python3 scripts/check_a64_labels.py
+          # Prove the checker still FAILS on the defects it exists to catch.
+          python3 scripts/test_check_a64_labels.py
 
       # Default features: the ~5.6k translated unit tests + conformance + e2e.
       # RUST_MIN_STACK (.cargo/config.toml) and the nextest thread/timeout config

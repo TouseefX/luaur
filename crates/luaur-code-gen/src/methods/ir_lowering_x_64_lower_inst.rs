@@ -1670,7 +1670,12 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        optBTmp.alloc(SizeX64::dword);
+                        // No alloc here: upstream (IrLoweringX64.cpp:806-817)
+                        // declares `ScopedRegX64 optBTmp{regs}` and allocates it
+                        // only inside the Constant branch below. A stray
+                        // `alloc(SizeX64::dword)` used to sit on this line,
+                        // making that second alloc() trip
+                        // CODEGEN_ASSERT(reg == noreg) in ScopedRegX64::alloc.
                         let mut bReg = RegisterX64::noreg;
 
                         if (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Constant {

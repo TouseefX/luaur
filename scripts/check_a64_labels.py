@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard against undefined-label faults in the A64 lowering.
+"""Static guards for the two silent codegen fault classes.
 
 `AssemblyBuilderA64::finalize` asserts that every pending branch fixup targets a
 label that `setLabel` actually defined. In a release C++ build that assert is
@@ -18,13 +18,20 @@ plus the `fresh` convention: `fresh` is *meant* to be undefined until
 Also handles aliasing: `let mismatch = &mut abort as *mut Label;` means a
 `set_label_label(&mut *mismatch)` defines `abort`.
 
-Historical note: `BITARSHIFT_INT64` shipped with its `setLabel(negative)`
-swallowed into a line comment, which is exactly the fault this checks for.
+It also checks a second class in the X64 lowering: `ScopedRegX64::alloc`
+asserts `reg == noreg`, so calling `alloc()` twice on the same scoped register
+with no `free()`/`release()` between them traps.
+
+Historical notes -- both of these shipped:
+  * `BITARSHIFT_INT64`'s `setLabel(negative)` was swallowed into a line comment.
+  * `MUL_ADD`-style FMA had a stray `optBTmp.alloc(SizeX64::dword)` before the
+    real `alloc(SizeX64::xmmword)`, double-allocating the same scoped reg.
 """
 import re
 import sys
 
 SRC = "crates/luaur-code-gen/src/methods/ir_lowering_a_64_lower_inst.rs"
+SRC_X64 = "crates/luaur-code-gen/src/methods/ir_lowering_x_64_lower_inst.rs"
 DEFINERS = ("set_label_label(", "emit_abort(", "finalize_target_label(")
 # Labels handed to a handler struct are defined later, by the trampoline that
 # emits that handler's body -- not in the emitting arm. `self_`/`next` on an
@@ -136,5 +143,86 @@ def main():
     return 1
 
 
+def check_double_alloc():
+    """ScopedRegX64::alloc asserts reg == noreg, so a second alloc() on the SAME
+    object with no free()/release() between them traps.
+
+    Each `let x = ScopedRegX64 { .. };` is tracked individually from its own line
+    to the end of its enclosing block. Nested blocks matter: `tmp1` is
+    allocated once inside `if needsExtendedBoundsRegs { .. }` and once again
+    inside an unrelated later block, and those never overlap. An event is only
+    part of this declaration's linear life if it sits at the declaration's own
+    brace depth -- anything deeper belongs to a nested block that the compiler
+    enters and leaves as a unit.
+    """
+    lines = open(SRC_X64).read().split("\n")
+
+    # Brace depth at the START of each line.
+    depth_before, d = [], 0
+    for l in lines:
+        depth_before.append(d)
+        d += brace_delta(l)
+
+    ends, stack = {}, []
+    for i, l in enumerate(lines):
+        dd = brace_delta(l)
+        if dd > 0:
+            for _ in range(dd):
+                stack.append(i)
+        elif dd < 0:
+            for _ in range(-dd):
+                if stack:
+                    ends[stack.pop()] = i
+
+    ctor = re.compile(r"let (?:mut )?(\w+)\s*=\s*ScopedRegX64\s*\{")
+    ev_re = {k: re.compile(r"\b(\w+)\.%s\(" % k) for k in ("alloc", "free", "release")}
+    problems = []
+    for i, l in enumerate(lines):
+        m = ctor.search(l)
+        if not m:
+            continue
+        name = m.group(1)
+        # Innermost block that contains the whole declaration (must start
+        # strictly before the `let`, else the struct literal itself wins).
+        cands = [(s, e) for s, e in ends.items() if s < i < e]
+        if not cands:
+            continue
+        s, e = min(cands, key=lambda se: se[1] - se[0])
+        decl_depth = depth_before[i]
+        code = strip_comments(lines[i:e + 1]).split("\n")
+        held = False
+        for k, bl in enumerate(code):
+            line_no = i + k
+            # A nested block (deeper) is still part of this declaration's life:
+            # `optBTmp.alloc(xmmword)` lives inside `if (Constant) { .. }` one
+            # level below the declaration. Only a line at this declaration's
+            # own depth or shallower starts a fresh, independent life.
+            if depth_before[line_no] < decl_depth:
+                continue
+            # A nested re-declaration of the same name starts a NEW object; the
+            # first declaration's life ends here.
+            if line_no != i and ctor.search(bl) and ctor.search(bl).group(1) == name:
+                break
+            for kind, rx in ev_re.items():
+                mm = rx.search(bl)
+                if mm and mm.group(1) == name:
+                    if kind == "alloc":
+                        if held:
+                            problems.append((i + 1, name))
+                        held = True
+                    else:
+                        held = False
+    return problems
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    rc = main()
+    dbl = check_double_alloc()
+    if dbl:
+        print("Double ScopedRegX64 alloc (fault class: CODEGEN_ASSERT(reg == noreg)):")
+        for ln, n in dbl:
+            print("  arm %-6d label %r" % (ln, n))
+        rc = 1
+    elif rc == 0:
+        print("OK: no ScopedRegX64 is allocated twice without a free/release")
+    sys.exit(rc)

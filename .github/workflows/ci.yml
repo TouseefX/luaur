@@ -279,15 +279,18 @@ jobs:
         if: failure()
         continue-on-error: true
         run: |
-          cargo fmt --all --check; echo "ALL_EXIT=$?"
+          cargo fmt --all --check; ALL=$?
+          echo "::error::ALLEXIT::${ALL}"
+          out=""
           for c in crates/*/; do
             n=$(basename "$c")
             cargo fmt -p "$n" --check >/dev/null 2>&1
-            rc=$?
-            if [ $rc -ne 0 ] && [ $rc -ne 1 ]; then
-              echo "::error::CRATE $n exit=$rc"
-            fi
-            echo "crate $n exit=$rc"
+            out="${out}${n}=$? "
+          done
+          for i in 1 2 3 4 5 6; do
+            chunk=$(echo "$out" | cut -d' ' -f$(( (i-1)*8+1 ))-$(( i*8 )))
+            [ -z "$chunk" ] && break
+            echo "::error::BISECT$i::$chunk"
           done
 
   # The headline claim — the compiler, VM and type checker build for

@@ -270,12 +270,10 @@ jobs:
         continue-on-error: true
         run: |
           cargo fmt --all --check > /tmp/fc.txt 2>&1 || true
-          echo "--- rustfmt --check output (first lines):"
-          head -60 /tmp/fc.txt
-          echo "--- and after a rewrite:"
+          head -40 /tmp/fc.txt | while IFS= read -r l; do echo "::error ::$l"; done
           cargo fmt --all
-          git --no-pager diff --stat
-          git --no-pager diff | head -200
+          git --no-pager diff -U0 | grep -E '^[+-]' | grep -v '^[+-][+-][+-]' | head -20 > /tmp/o.txt || true
+          while IFS= read -r l; do echo "::error ::POST $l"; done < /tmp/o.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

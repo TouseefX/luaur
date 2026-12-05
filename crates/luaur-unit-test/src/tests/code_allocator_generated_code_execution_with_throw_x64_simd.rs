@@ -62,13 +62,11 @@ fn code_allocator_generated_code_execution_with_throw_x64_simd() {
         use luaur_code_gen::records::operand_x_64::xmmword;
         use luaur_code_gen::records::register_x_64::RegisterX64 as R;
         use luaur_code_gen::records::unwind_builder::UnwindBuilder;
-        use luaur_common::FFlag;
 
         #[cfg(not(windows))]
         use luaur_code_gen::records::unwind_builder_dwarf_2::UnwindBuilderDwarf2;
         #[cfg(windows)]
         use luaur_code_gen::records::unwind_builder_win::UnwindBuilderWin;
-
 
         if !is_supported() {
             return;

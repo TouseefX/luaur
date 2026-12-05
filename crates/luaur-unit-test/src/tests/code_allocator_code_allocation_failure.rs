@@ -29,8 +29,6 @@
 fn code_allocator_code_allocation_failure() {
     use crate::type_aliases::scoped_fast_flag::ScopedFastFlag;
     use luaur_code_gen::records::code_allocator::CodeAllocator;
-    use luaur_common::FFlag;
-
 
     let block_size = 3000;
     let max_total_size = 7000;

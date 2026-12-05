@@ -29,7 +29,6 @@ impl SharedCodeAllocator {
         code: *const u8,
         code_size: usize,
     ) -> (NativeModuleRef, bool) {
-        use luaur_common::FFlag;
 
         let existing_module = self.try_get_native_module_with_lock_held(module_id);
         if !existing_module.native_module.is_null() {

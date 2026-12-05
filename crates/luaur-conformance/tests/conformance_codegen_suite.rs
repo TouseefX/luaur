@@ -159,16 +159,14 @@ fn setup_for(
     use luaur_conformance::functions::conformance_coverage_setup;
     use luaur_conformance::functions::conformance_gc_setup;
     use luaur_conformance::functions::conformance_iter_setup;
-    use luaur_conformance::functions::conformance_native_type_annotations_setup::{
-        conformance_native_type_annotations_setup as setup_native_types,
-    };
+    use luaur_conformance::functions::conformance_native_type_annotations_setup::conformance_native_type_annotations_setup as setup_native_types;
+    use luaur_conformance::functions::conformance_native_userdata_setup;
     use luaur_conformance::functions::conformance_p_call_setup;
     use luaur_conformance::functions::conformance_tables_setup;
     use luaur_conformance::functions::conformance_tag_method_error_setup;
     use luaur_conformance::functions::conformance_types_setup;
     use luaur_conformance::functions::conformance_userdata_setup;
     use luaur_conformance::functions::conformance_userdata_direct_access_setup;
-    use luaur_conformance::functions::conformance_native_userdata_setup;
     use luaur_conformance::functions::conformance_vector_setup;
     use luaur_conformance::functions::setup_native_helpers::setup_native_helpers;
 
@@ -190,9 +188,7 @@ fn setup_for(
         // registered. Reuse the interpreter suite's implementations; they are
         // the same functions upstream passes as lambdas.
         "cyield" => Some(conformance_c_yield_setup::conformance_c_yield_setup),
-        "coverage" => {
-            Some(conformance_coverage_setup::conformance_coverage_setup)
-        }
+        "coverage" => Some(conformance_coverage_setup::conformance_coverage_setup),
         "gc" => Some(conformance_gc_setup::conformance_gc_setup),
         "iter" => Some(conformance_iter_setup::conformance_iter_setup),
         "native_types" => Some(setup_native_types),

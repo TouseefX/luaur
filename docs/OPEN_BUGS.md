@@ -1578,3 +1578,58 @@ and it unblocks the paths that were aborting on the assert:
 
 `tpack` and `native_integer_spills` now pass. 41/54 -> **43/54**, no
 regressions.
+
+## 22. `storeFloat` emitted a VEX prefix with a reserved opcode map (SIGILL)
+
+Four fixtures (`udata_direct`, `vector`, `buffers`, `native`) died with `SIGILL`
+rather than a Lua error. The signal landed inside JIT code holding VEX-encoded
+moves, which earlier looked like a bad branch into the `align 32 using ud2`
+padding. Disassembling the emitted bytes (`AssemblyBuilderX64::code`) showed the
+real story:
+
+```
+118e: c4 c1 78 11 46 20    vmovups [r14+0x20],xmm0     ; fine
+1194: c4 e0 7a 10 05 ...   #UD — mmmmm=00000
+```
+
+The VEX3 second byte `0xe0` has `mmmmm = 00000`, which is a **reserved** opcode
+map. That field must be `00001` (the `0F` map) for `vmovss`. Executing a reserved
+encoding raises `#UD`, which the kernel delivers as `SIGILL` — the instruction was
+never at fault, its encoding was.
+
+A `place_vex` probe that reported every call with `mode == 0` named the single
+origin:
+
+```
+place_vex (...) <- place_avx (alt_b) <- IrLoweringX64::storeFloat
+```
+
+`storeFloat` in `ir_lowering_x_64_store_float.rs` inlined the raw `place_avx`
+call three times and hand-wrote the mode as `0b0000`:
+
+```rust
+(*self.build).place_avx_c_char_operand_x_64_operand_x_64_u8_u8_bool_u8_u8(
+    c"vmovss".as_ptr(), dst, OperandX64::reg(tmp_reg),
+    0x10, 0x11, false, 0b0000, 0b0010,   // <- mmmmm = 0
+);
+```
+
+Upstream does not spell any of this out — it calls the helper:
+
+```cpp
+build.vmovss(tmp.reg, build.f32(float(doubleOp(src))));
+build.vmovss(dst, tmp.reg);
+```
+
+and `vmovss` supplies `AVX_0F` (`0b00001`). The port already had that helper
+(`vmovss_operand_x_64_operand_x_64`, with the correct constants); `storeFloat`
+simply bypassed it. Routing all three sites through the helper fixes the
+encoding.
+
+Note this was *not* a branch/control-flow bug: the `ud2` padding theory was a
+red herring, and the faulting instruction was reachable by normal fallthrough
+from the preceding `vmovups`. Any fixture that stored a float temporary to a
+memory operand would fault on the first execution.
+
+`udata_direct`, `vector`, `buffers` and `native` now pass. 43/54 -> **47/54**,
+no regressions.

@@ -31,15 +31,13 @@ impl NativeModule {
         CODEGEN_ASSERT!(!allocator.is_null());
         CODEGEN_ASSERT!(!code_allocation_data.start.is_null());
 
-        let mut result = Self {
+        Self {
             refcount: AtomicUsize::new(0),
             allocator,
             module_id: *module_id,
             code_allocation_data,
             native_protos,
-        };
-
-        result
+        }
     }
 
     /// Point every `NativeProtoExecDataHeader` at this module and rebase its
@@ -68,8 +66,10 @@ impl NativeModule {
 
         for pair in self.native_protos.windows(2) {
             unsafe {
-                let left = (*get_native_proto_exec_data_header_mut(pair[0].as_ptr())).bytecode_id;
-                let right = (*get_native_proto_exec_data_header_mut(pair[1].as_ptr())).bytecode_id;
+                let left =
+                    (*get_native_proto_exec_data_header_mut(pair[0].as_ptr())).bytecode_id;
+                let right =
+                    (*get_native_proto_exec_data_header_mut(pair[1].as_ptr())).bytecode_id;
                 CODEGEN_ASSERT!(left != right);
             }
         }

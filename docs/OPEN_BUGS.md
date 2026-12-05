@@ -448,7 +448,28 @@ mis-compile an upvalue register (see their declarations).
 A complete `nextest.log` (58k lines) was read directly. It supersedes every
 figure earlier in this file, all of which were reconstructed from annotations.
 
-**The counts are now 13 failures and 8 signal deaths** — 5 `SIGTRAP`
+**Current: 14 failures, 3 SIGTRAP, 3 SIGILL, 1 SIGABRT.** The A64 label fix
+(below) removed both `vector`/`vector_library` SIGILLs; the same run showed
+`integers` back to a plain FAIL and `integers_regspill` aborting instead of
+trapping. Net assertion count is therefore *worse* than the 13 above, and that
+is recorded rather than glossed: the A64 arm is now faithful to upstream, so the
+regression is downstream of it, in register allocation for the newly-correct
+branch structure.
+
+**The A64 lowering pass is part of every fixture, not just the A64 tests.**
+`run_conformance` lowers each fixture to `Target::A64` *and* then X64
+(`Conformance.test.cpp:478` does the same), so a defect in the A64 backend
+surfaces as a plain conformance failure on an x86 run. Both `vector` SIGILLs
+were exactly that.
+
+**Fixed: `BITARSHIFT_INT64` had its `setLabel(negative)` swallowed into a
+comment.** The line read
+`// left shift by -amount (((*self.build).set_label_label(&mut negative)) as u32);`
+so the label was branched to but never defined, and `AssemblyBuilderA64::finalize`
+asserted on the dangling fixup. The rest of the arm is upstream-identical, so
+this was a transcription slip, not a design divergence.
+
+**Counts from just before the A64 fix (13 failures, 8 signals)** — 5 `SIGTRAP`
 (`math`, `tpack`, `native_integer_spills`, `integers`, `integers_regspill`) and
 3 `SIGILL` (`vector`, `vector_library`, `udata_direct`). The 0.746-baseline log
 had 15 failures and 6 signals; earlier "30/6/6" figures were the recap-block
@@ -493,6 +514,14 @@ suite and the reference run** and is not itself a bug.
   where upstream uses `readVarInt64` — `Proto::cost` is `uint64_t`. The 32-bit
   reader panics (`attempt to shift left with overflow`) once a cost needs a
   fifth continuation byte.
+
+**Open: `integers_regspill` now SIGABRTs with no stderr at all.** A `SIGABRT`
+that prints nothing is not a Rust panic that failed to unwind — it is a hard
+abort or a stack overflow, and no log-level probe will name it. It appeared
+immediately after the `BITARSHIFT_INT64` label fix, so the two are related, but
+the arm itself now matches upstream line for line. Not pursued further; a
+debugger or an ASAN/valgrind run would be needed, neither of which is available
+here.
 
 **Dead end, reverted, do not retry without a way to debug locally.**
 `LuauCodegenForwardRematerialize` gates three sites that are unconditional in

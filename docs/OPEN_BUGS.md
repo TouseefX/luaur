@@ -1257,3 +1257,52 @@ truncation length instead.
   (`main.rs` strips two leading characters before the lookup).
 - `conformance_codegen_suite` aborts on a SIGTRAP in one fixture when run as a
   whole; drive it one fixture at a time to get a usable pass/fail table.
+
+## 14. `math` fixture: `math.deg` computed radians
+
+With §13 fixed, `math` stopped crashing but still failed. The failure was at
+line 110 (`math.deg`/`math.rad`), and it only reproduced past ~211 lines of
+fixture — a *truncation* bisect, not a line hunt, because the assertion that
+fails is not the code at fault.
+
+The cause is a shared helper that dropped its distinguishing argument:
+
+```rust
+pub fn translate_builtin_math_deg_rad(build, _cmd: IrCmd, ...) {
+    ...
+    let value = build.inst_ir_cmd_ir_op_ir_op(IrCmd::MUL_NUM, varg, rpd_op);
+}
+```
+
+Upstream parameterises this helper by `cmd` and passes `IrCmd::DIV_NUM` for
+`LBF_MATH_DEG` and `IrCmd::MUL_NUM` for `LBF_MATH_RAD`
+(`IrTranslateBuiltins.cpp:160-177`, `2076-2079`). The port ignored the
+parameter and always multiplied by `pi/180`, so **`math.deg` returned radians**:
+
+```
+math.deg(math.pi/2)  ->  0.027415567780803774   (expected 90)
+```
+
+Line 110 compares that against `90`, so it fails; but the value is computed at
+the call site, which is why short programs and the statement in isolation
+looked fine — the trigger was reaching that statement with codegen active on a
+large enough proto. `math.rad` was accidentally correct because it is the case
+that matches `MUL_NUM`.
+
+Fixed by honouring `cmd`. Its hardcoded `const_tag(3) // LUA_TNUMBER` became
+`lua_Type::LUA_TNUMBER as u8` in the same change. A sweep of every other
+`const_tag(<literal>)` in the crate found the remaining literals correct
+(`0` nil, `1` boolean, `3` number, `6` lightuserdata), and no other helper
+discards an `IrCmd` parameter.
+
+`math` now passes: **37/54**, no regressions.
+
+### Lesson for the rest of this port
+
+Three of the four defects in §§13-14 were of the same shape: a value that
+*should* have been checked by the compiler was instead silently accepted —
+a glob-import that resolved to nothing, a magic number next to a stale
+comment, and an ignored function parameter. When a fixture fails in a way that
+depends on program size rather than program logic, suspect that class first,
+and prefer `grep` for the named constant (`_cmd`, `const_tag(0)`,
+`libm_id = 12`) over stepping the failing line.

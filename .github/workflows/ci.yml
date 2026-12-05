@@ -209,8 +209,25 @@ jobs:
           ## to it. Without this a SIGTRAP is only traceable to a whole binary.
           running = None
           run_re = re.compile(r"^\s+(?:PASS|FAIL|START|SIG[A-Z]+|ABORT|TIMEOUT|LEAK)\b.*?\) (\S+) (\S+)$")
+          ## Last panic message seen, keyed by nothing in particular -- nextest
+          ## interleaves binaries, so keep the most recent few and attach the
+          ## latest one to any SIGABRT.
+          panics = []
+          panic_re = re.compile(r"^thread '[^']*' (?:\(\d+\) )?panicked at ([^:]+):\d+:\d+:$")
+          msg_re = re.compile(r"^\s{2,}(\S.*)$")
+          last_panic = {}
+          prev_was_panic = None
           for line in open("nextest.log", errors="replace"):
               raw = line.rstrip()
+              mp = panic_re.match(raw.strip())
+              if mp:
+                  prev_was_panic = mp.group(1).rsplit("/", 1)[-1]
+                  continue
+              if prev_was_panic:
+                  mm = msg_re.match(raw)
+                  if mm:
+                      last_panic[prev_was_panic] = mm.group(1)[:160]
+                  prev_was_panic = None
               mrun = run_re.match(raw)
               if mrun:
                   running = (mrun.group(1), mrun.group(2))
@@ -228,7 +245,13 @@ jobs:
               seen_kind.add((binary, name))
               kinds[kind] = kinds.get(kind, 0) + 1
               if kind != "FAIL":
-                  broken.append({"kind": kind, "test": "%s [%s]" % (name, binary)})
+                  why = ""
+                  if kind == "SIGABRT":
+                      ## A Rust panic that crosses an extern "C" boundary aborts,
+                      ## and nextest reports only SIGABRT. Pull the panic message
+                      ## out of the log so the abort is diagnosable.
+                      why = last_panic.get(binary, "")
+                  broken.append({"kind": kind, "test": "%s [%s] %s" % (name, binary, why)})
           print("SNAPKINDS " + json.dumps(kinds))
           for rec in broken:
               print("SNAPBROKEN " + json.dumps(rec))

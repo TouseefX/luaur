@@ -282,7 +282,7 @@ jobs:
         continue-on-error: true
         run: |
           cargo fmt --all
-          DIFF=$(git --no-pager diff | head -60)
+          DIFF=$(git --no-pager diff -U0 | head -40)
           DIFF="${DIFF//'%'/'%25'}"
           DIFF="${DIFF//$'\n'/'%0A'}"
           DIFF="${DIFF//$'\r'/'%0D'}"

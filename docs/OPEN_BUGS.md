@@ -1461,3 +1461,27 @@ line-for-line (both branches, both `nresults==0/1` special cases), so the
 divergence is upstream of it — most likely in `translateFastCallN`'s
 fallback block, which is the one place that emits `IrCmd::CALL` with
 `nparams` derived from something other than `LUAU_INSN_B(call) - 1`.
+
+## 18. `GETTABLEN` / `SETTABLEN` truncated the index to `u8`
+
+`translate_inst_get_table_n.rs` and `translate_inst_set_table_n.rs` read the
+index as
+
+```rust
+let c = LUAU_INSN_C(insn) as u8;   // 0..=255
+... build.const_uint((c + 1) as u32) ...
+```
+
+The upstream code keeps `c` as an `int` and computes `c + 1` on it, because
+the VM adds one to the encoded index (`GETTABLEN` stores `i - 1`). A field
+access with index 255 is legal bytecode, and there the `u8` addition wraps:
+
+```
+thread 'native' panicked at translate_inst_get_table_n.rs:67:39:
+attempt to add with overflow
+```
+
+`native.luau` is the fixture that reaches it. Widen `c` to `u32` in both
+translators. `native` gets further (its next failure is the
+`record_restore_op.rs:44` register-tracking assert from CI) and nothing else
+changes.

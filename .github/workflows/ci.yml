@@ -282,18 +282,15 @@ jobs:
         continue-on-error: true
         run: |
           cargo fmt --all
-          git --no-pager diff > /tmp/fmtdiff.txt
-          echo "=== BEGIN FMT DIFF ==="
-          cat /tmp/fmtdiff.txt
-          echo "=== END FMT DIFF ==="
-
-      - name: TEMP upload fmt diff
-        if: failure()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: fmtdiff
-          path: /tmp/fmtdiff.txt
+          # Join into ONE line with " | " separators so nothing is lost to
+          # annotation newline handling.
+          git --no-pager diff -U0 | tr '\n' '|' | fold -w 900 > /tmp/one.txt
+          n=1
+          while IFS= read -r line; do
+            echo "::error::FMT$n::$line"
+            n=$((n+1))
+            [ $n -gt 12 ] && break
+          done < /tmp/one.txt
 
   # The headline claim — the compiler, VM and type checker build for
   # wasm32-unknown-unknown with no C toolchain — verified on every push.

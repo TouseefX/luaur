@@ -235,8 +235,6 @@ jobs:
               print("TEST %-40s %-8s %s" % (r["test"], r["kind"], r["why"] or ""))
           PYEOF
           python3 reason.py >> snap.txt 2>&1 || true
-          grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
-            | while IFS= read -r l; do echo "::error ::$l"; done
           # Which assertion *site* killed the process. `test_assertion_handler`
           # prints "<file>:<line>: Failure: Assertion failed: <expr>" to stderr
           # just before LUAU_DEBUGBREAK traps, so the information is already in
@@ -266,6 +264,8 @@ jobs:
           PYEOF
           python3 sites.py > sites.txt 2>&1 || true
           grep "^SITES" sites.txt | cut -c1-900 | head -32 \
+            | while IFS= read -r l; do echo "::error ::$l"; done
+          grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
             | while IFS= read -r l; do echo "::error ::$l"; done
 
           # One line per failing test naming *why* it failed. The reason is the

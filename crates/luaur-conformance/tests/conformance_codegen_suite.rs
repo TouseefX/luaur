@@ -236,16 +236,86 @@ fn run_fixture(name: &str, codegen: bool) {
 
     // `skip_codegen = false`: codegen is decided by `CODEGEN`, exactly as
     // upstream's `--codegen` works.
+    //
+    // `options` and `yield` are the other two arguments upstream customises per
+    // fixture; most tests pass nullptr/None, but a few cannot run at all
+    // without them (see `options_for` / `yield_for`).
+    let mut opts = options_for(name);
+    let opts_ptr = match opts.as_mut() {
+        Some(o) => o as *mut luaur_compiler::records::lua_compile_options::LuaCompileOptions,
+        None => core::ptr::null_mut(),
+    };
+
     unsafe {
         runConformance(
             cname.as_ptr(),
             setup_for(name),
-            None,
+            yield_for(name),
             core::ptr::null_mut(),
-            core::ptr::null_mut(),
+            opts_ptr,
             false,
             core::ptr::null_mut(),
         );
+    }
+}
+
+/// Per-fixture `lua_CompileOptions`, mirroring the `copts` locals upstream
+/// builds in the corresponding `TEST_CASE`.
+///
+/// Returning `None` means "use the harness defaults" (`defaultOptions()`),
+/// which is what upstream does whenever a test passes `nullptr`.
+fn options_for(
+    name: &str,
+) -> Option<luaur_compiler::records::lua_compile_options::LuaCompileOptions> {
+    use luaur_compiler::records::lua_compile_options::LuaCompileOptions;
+
+    // `defaultOptions()` in tests/Conformance.test.cpp: optimization 1,
+    // debug 1, type info 1, coverage 0.
+    let defaults = || LuaCompileOptions {
+        optimization_level: 1,
+        debug_level: 1,
+        type_info_level: 1,
+        coverage_level: 0,
+        vector_lib: core::ptr::null(),
+        vector_ctor: core::ptr::null(),
+        vector_type: core::ptr::null(),
+        mutable_globals: core::ptr::null(),
+        userdata_types: core::ptr::null(),
+        libraries_with_known_members: core::ptr::null(),
+        library_member_type_cb: None,
+        library_member_constant_cb: None,
+        disabled_builtins: core::ptr::null(),
+    };
+
+    match name {
+        // NDebugGetUpValue: `copts.debugLevel = 0` so that upvalue names are
+        // reported as "", and `optimizationLevel = 0` so the optimizer does not
+        // drop the captured upvalue the test then inspects.
+        "ndebug_upvalues" => {
+            let mut c = defaults();
+            c.debug_level = 0;
+            c.optimization_level = 0;
+            Some(c)
+        }
+        _ => None,
+    }
+}
+
+/// Per-fixture yield handlers, mirroring the lambdas upstream passes as
+/// `runConformance`'s third argument.
+///
+/// `ndebug_upvalues` yields from inside `clo_test` so the handler can reach
+/// that frame's closure with `lua_getinfo(L, 1, "f", &ar)` and read its
+/// (unnamed) upvalue. Without the handler the harness reports
+/// "thread yielded unexpectedly".
+fn yield_for(
+    name: &str,
+) -> Option<unsafe extern "C" fn(*mut luaur_vm::records::lua_state::lua_State) -> bool> {
+    match name {
+        "ndebug_upvalues" => Some(
+            luaur_conformance::functions::conformance_n_debug_get_up_value_yield::conformance_n_debug_get_up_value_yield,
+        ),
+        _ => None,
     }
 }
 
@@ -298,7 +368,12 @@ macro_rules! conformance_codegen_suite {
                     );
                     return;
                 }
-                run_fixture(name, true);
+                // `LUAU_CODEGEN_OFF=1` runs the same fixtures through the
+                // interpreter. That is the cheapest way to tell a JIT defect
+                // from an interpreter/VM defect: if a fixture fails here but
+                // passes with the JIT off, the bug is in generated code.
+                let codegen = std::env::var_os("LUAU_CODEGEN_OFF").is_none();
+                run_fixture(name, codegen);
             }
         )*
     };

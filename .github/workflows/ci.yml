@@ -344,10 +344,9 @@ jobs:
             | while IFS= read -r l; do echo "::error ::$l"; done
           grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
             | while IFS= read -r l; do echo "::error ::$l"; done
-          # One annotation per failing test naming *why* it failed. reason.py
-          # already computes this; without it a signal death is only a kind.
-          grep -E "^TEST " snap.txt | cut -c1-900 \
-            | while IFS= read -r l; do echo "::error ::$l"; done
+          # NOTE: reason.py's TEST lines are emitted by a separate step below.
+          # GitHub caps annotations per *step* (~10) and the SNAP/SITES lines
+          # already use it up; emitting them here silently drops them.
 
           # One line per failing test naming *why* it failed. The reason is the
           # Lua-level message just below the test's panic line (e.g.
@@ -377,7 +376,6 @@ jobs:
       # reaches this run's check-run from a step that is not the failure reporter.
       - name: DIAG native backtraces
         if: runner.os == 'Linux' && failure()
-        continue-on-error: true
         shell: bash
         run: |
           set -u
@@ -405,6 +403,16 @@ jobs:
             grep -v '^$' "diag_$T.txt" | head -40 | cut -c1-900 \
               | while IFS= read -r l; do echo "::error ::DIAG-$T $l"; done
           done
+
+      # Per-failing-test reason, in its own step because GitHub caps annotations
+      # per step and the reporter step's budget is already spent on SNAP/SITES.
+      - name: Report failure reasons
+        if: runner.os == 'Linux' && failure()
+        shell: bash
+        run: |
+          test -f snap.txt || exit 0
+          grep -E "^TEST " snap.txt | cut -c1-900 \
+            | while IFS= read -r l; do echo "::error ::$l"; done || true
 
       - name: Upload nextest log
         if: failure()

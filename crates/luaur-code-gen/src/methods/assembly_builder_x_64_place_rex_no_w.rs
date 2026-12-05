@@ -12,9 +12,9 @@ impl AssemblyBuilderX64 {
         if op.cat == CategoryX64::reg {
             code = REX_B(op.base);
         } else if op.cat == CategoryX64::mem {
-            code = REX_X(op.index) | REX_B(op.base);
-        } else
+            code = REX_X(op.index) | REX_B(op.base);        } else {
             CODEGEN_ASSERT!(false, "No encoding for this operand combination");
+        }
 
         if code != 0 {
             self.place(code | 0x40);

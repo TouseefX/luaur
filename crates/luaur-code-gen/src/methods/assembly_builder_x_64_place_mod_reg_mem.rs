@@ -71,8 +71,8 @@ impl AssemblyBuilderX64 {
                 self.place(MOD_RM(0b00, regop, 0b100));
                 self.place(SIB(1, 0b100, 0b101));
                 self.place_imm_32(rhs.imm);
-            }
-        } else
+            }        } else {
             CODEGEN_ASSERT!(false, "No encoding for this operand combination");
+        }
     }
 }

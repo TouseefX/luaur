@@ -374,21 +374,19 @@ jobs:
         run: |
           set +e
           say() { echo "::error ::DIAG $*"; }
-          say "entered pwd=$(pwd)"
-          say "target exists: $([ -d target ] && echo yes || echo no)"
-          ls target 2>/dev/null | head -5 | while IFS= read -r d; do say "  target/$d"; done
-          BIN=$(find target -type f -executable -name 'conformance_codegen_suite*' 2>/dev/null | head -1)
-          say "find rc=$? bin=[$BIN]"
-          if [ -z "$BIN" ]; then
-            say "falling back to a repo-wide search"
-            BIN=$(find / -xdev -type f -executable -name 'conformance_codegen_suite*' 2>/dev/null | head -1)
-            say "fallback bin=[$BIN]"
-          fi
-          [ -z "$BIN" ] && { say "no binary anywhere"; exit 0; }
-          say "using [$BIN]"
-          "$BIN" math --exact --nocapture > /tmp/o.txt 2>&1
-          say "math rc=$?"
-          head -20 /tmp/o.txt | while IFS= read -r l; do say "math $l"; done
+          # The first match under target/ was a stale build-script artifact; the
+          # suite nextest actually runs lives in target/debug/deps. Prefer it.
+          for PAT in 'target/debug/deps/conformance_codegen_suite-*' \
+                     'target/debug/build/*/out/conformance_codegen_suite-*'; do
+            for CAND in $PAT; do
+              [ -f "$CAND" ] && [ -x "$CAND" ] && BIN=$CAND
+            done
+          done
+          say "bin=[$BIN]"
+          [ -z "$BIN" ] && { say "no binary"; exit 0; }
+          "$BIN" math --exact --nocapture > /tmp/m.txt 2>&1
+          say "math rc=$? bytes=$(wc -c < /tmp/m.txt)"
+          head -30 /tmp/m.txt | while IFS= read -r l; do say "math|$l"; done
 
       - name: Upload nextest log
         if: failure()

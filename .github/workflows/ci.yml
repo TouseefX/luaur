@@ -204,7 +204,14 @@ jobs:
           for rec in broken:
               print("SNAPBROKEN " + json.dumps(rec))
           PYEOF
-          python3 summarize.py || true
+          python3 summarize.py > snap.txt 2>/dev/null || true
+          cat snap.txt
+          # The SNAP lines land on step stdout, which is not readable from a
+          # check run (logs live in a blob store that is not always
+          # reachable). They are the only compact record of *how many* tests
+          # failed and *how* they died, so mirror them as annotations.
+          grep -E "^(SNAPCOUNT|SNAPKINDS|SNAPBROKEN) " snap.txt | cut -c1-1800 \
+            | while IFS= read -r l; do echo "::error ::$l"; done
 
           # Keep the plain failure lines (not the long payloads) for annotations.
           ANSI='s/\x1b\[[0-9;]*m//g'

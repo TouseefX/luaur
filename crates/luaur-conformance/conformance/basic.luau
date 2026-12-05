@@ -934,13 +934,7 @@ assert((function()
 end)() == 462)
 
 -- upvalues: recursive capture
-do
-    local r = (function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)()
-    local t = type(r)
-    local txt = tostring(r)
-    local fmt = string.format("%s", txt)
-    error("PROBE940 r=" .. fmt .. " t=" .. t, 0)
-end
+assert((function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)() == 120)
 
 -- basic compound assignment
 assert((function()

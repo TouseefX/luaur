@@ -322,16 +322,41 @@ fires — the `math` / `native_integer_spills` SIGTRAP. 12 lines removed.
 (`553927b3`), so this too is a pre-existing JIT bug that only the
 newly-enabled suite could reach.
 
-### Remaining, and NOT caused by any of the above
+### Current state of the codegen run
 
-| fixture | O1 | O2 |
+`cargo nextest run --workspace` at `38d1f2b6`: **5801 of 5802 tests pass**,
+macOS is green, and the only failure is `buffers` on Linux/x86-64.
+
+| fixture | O1 (the suite's level) | O2 |
 | --- | --- | --- |
-| `buffers` | assert at `buffers.luau:41` | passes |
-| `calls` | passes | assert at `calls.luau:220` |
+| `buffers` | `buffers.luau:41` assertion | passes |
+| `calls` | passes | `calls.luau:220` assertion |
 
 `buffers` passes at O2 while `calls` fails there, so it is not a simple
-optimization-level mismatch. Both are genuine JIT divergences still open under
-§1b.
+optimization-level mismatch, and forcing O2 is not a fix -- it trades one
+fixture for another.
+
+What `buffers.luau:41` actually asserts is worth recording, because it is not a
+value check:
+
+```lua
+local function simple_byte_reads()
+  local native_check = is_native_if_supported()   -- line 17
+  ...
+  assert(not native_check or is_native_if_supported())  -- line 41
+end
+```
+
+It samples `luaG_isnative` on entry and again on exit. This failure therefore
+means `native_check` was **true** and the exit check was **false**: the function
+entered as native code and was no longer marked native when it finished. Every
+earlier fixture assert before it passes, so this is about the JIT *leaving*
+native mode mid-function (a fallback path clearing/never renewing
+`LUA_CALLINFO_NATIVE`), not about buffer opcode lowering -- all six buffer
+`IrCmd`s and `CHECK_BUFFER_LEN` are implemented and `buffer.create`/`len`/
+`readi8`/`writei8` all return correct values in the same run.
+
+That is the remaining §1b work.
 
 ## 1c. Experimental-feature coverage: what is flag-gated and unported
 

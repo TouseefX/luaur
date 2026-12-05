@@ -448,10 +448,18 @@ mis-compile an upvalue register (see their declarations).
 A complete `nextest.log` (58k lines) was read directly. It supersedes every
 figure earlier in this file, all of which were reconstructed from annotations.
 
-**The counts are 15 failures and 6 signal deaths** — 3 `SIGTRAP` (`math`,
-`tpack`, `native_integer_spills`) and 3 `SIGILL` (`vector`, `vector_library`,
-`udata_direct`). Earlier "30/6/6" figures were the recap-block double-count
-described above.
+**The counts are now 13 failures and 8 signal deaths** — 5 `SIGTRAP`
+(`math`, `tpack`, `native_integer_spills`, `integers`, `integers_regspill`) and
+3 `SIGILL` (`vector`, `vector_library`, `udata_direct`). The 0.746-baseline log
+had 15 failures and 6 signals; earlier "30/6/6" figures were the recap-block
+double-count described above.
+
+**Both `integers` fixtures moved from FAIL to SIGTRAP and that is progress.**
+They used to die at `integers.luau:11` on the first hex literal, so the rest of
+a 300-line integer-semantics fixture never ran. With `parse_integer_64` fixed
+they parse, execute, and reach JIT code that had never been exercised — where
+the `vm_reg_dependent` assert fires. A trap deep inside codegen is strictly more
+informative than a parse error on line 11.
 
 **Signals carry no test name in nextest's own output.** The signal line reads
 `SIGTRAP [ 0.43s] ( 657/5802) <binary> <name>` where `<name>` is the *binary's*
@@ -464,7 +472,7 @@ There are exactly three, and none is a `CODEGEN_ASSERT` in the 58-site group B:
 
 | site | tests | nature |
 | --- | --- | --- |
-| `ir_value_location_tracking_record_restore_op.rs` (`vm_reg_dependent == k_invalid_inst_idx`) | `integers`, `integers_regspill`, `native_integer_spills`, `tpack` | **pre-existing**, present in the 0.746 reference log too |
+| `ir_value_location_tracking_record_restore_op.rs:44` (`vm_reg_dependent == k_invalid_inst_idx`) | `native_integer_spills`, `tpack`, `integers`, `integers_regspill` | **pre-existing**; fires for `tpack` in the baseline log, and the two `integers` fixtures reach it only once they parse |
 | `scoped_reg_x_64_alloc.rs:10` (`self.reg == noreg`) | `math` | double-alloc of a scoped register |
 | `assembly_builder_a_64_finalize.rs:14` (label never set) | 2 SIGILLs | a jump to a label that `set_label` never defined |
 
@@ -498,6 +506,12 @@ and `process_store_location_hint` was (correctly) restored to upstream's
 against 3, the removal is strictly worse and was reverted. The flag's existence
 is still a fidelity bug worth fixing *together with* whatever leaves a stale
 dependent entry.
+
+Note the two experiments are independent: reverting the flag-gate removal did
+not send `integers` back to a parse error (the `parse_integer_64` fix is
+unrelated and stays), so the post-revert state is 13 failures / 5 SIGTRAP, which
+is still better than the 15 / 3 baseline because two fixtures now get far enough
+to expose a JIT bug instead of dying on line 11.
 
 **Where to start next.** Not with flags — that avenue is now measured and closed. The next concrete step is the 2 SIGILLs from `assembly_builder_a_64_finalize.rs:14`, which is upstream-identical code and therefore a genuine label bug: a branch to a label that is never `set_label`'d. `scoped_reg_x_64_alloc.rs:10` (`math`) is a narrow second target — a `ScopedRegX64` allocated twice without `free`/`release`.
 

@@ -166,7 +166,7 @@ jobs:
                   line = line.rstrip()
                   if not line:
                       continue
-                  out.write("::notice::DIAG " + line[:190].replace("%", "%25") + "\n")
+                  out.write("::error ::DIAG " + line[:190].replace("%", "%25") + "\n")
           PYEOF
           test -s annotations.txt && cat annotations.txt || echo "no diag lines"
 

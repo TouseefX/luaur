@@ -1633,3 +1633,42 @@ memory operand would fault on the first execution.
 
 `udata_direct`, `vector`, `buffers` and `native` now pass. 43/54 -> **47/54**,
 no regressions.
+
+## 23. `vcmpeqps` / `vcmpltss` packed the predicate as the opcode
+
+Same family as §22, but the defect is an overload mixup rather than a bad
+constant. The VEX compare instructions are `VCMP[PS/PD/SS/SD]`, encoded as
+opcode `0xC2` with the comparison predicate in a trailing **imm8**:
+
+```cpp
+placeAvx("vcmpeqps", dst, src1, src2, 0x00, 0xc2, false, AVX_0F, AVX_NP);
+placeAvx("vcmpltss", dst, src1, src2, 0x01, 0xc2, false, AVX_0F, AVX_F3);
+```
+
+Four helpers exist, and the port got two right (`vcmpeqsd`, `vcmpltsd` — both
+routed through the imm8 overload) while `vcmpeqps` and `vcmpltss` called the
+three-operand overload that carries **no** imm8, dropping the predicate into
+the opcode position:
+
+```rust
+// before: 0x01 is the predicate, but lands where the opcode goes
+self.place_avx_..._operand_x_64_u8_bool_u8_u8(
+    c"vcmpltss".as_ptr(), dst, src1, src2,
+    0x01, false, 0x0F, 0xF3,
+);
+```
+
+That emitted `c4 e1 7a 01 e3` = `VEX.128.F3.0F 01 /r`, which is undefined
+(`0F 01` is the group-7 table and is not VEX-encodable), so `objdump` prints
+`(bad)` and the CPU raises `#UD` -> `SIGILL`. Correct output is
+`c4 e3 79 c2 c3 01`.
+
+Both now call the imm8 overload, matching the two siblings that were already
+correct. `vector_library` stops crashing (SIGILL -> ordinary failure). The
+remaining failures no longer include any `SIGILL`; every fixture that used to
+die by signal now reaches Lua-level code.
+
+Note: a sweep of all other `placeAvx` helpers (49 flagged by a first-pass
+script) found no further mismatches — the port passes raw `0x0F`/`0x38`/`0x3A`
+and `0x66`/`0xF2`/`0xF3` bytes that `placeVex` normalizes to the narrow field
+encodings, which is why the naive comparison looked broken.

@@ -310,8 +310,7 @@ jobs:
       - name: cargo check --workspace --all-targets (cold)
         run: |
           cargo check --workspace --all-targets --locked > cc.log 2>&1 || true
-          grep -E "^error" cc.log | head -12 | while IFS= read -r l; do echo "::error ::$l"; done
-          grep -E -A6 "^error\[|^error:" cc.log | head -40 | fold -w 200 | while IFS= read -r l; do echo "::error ::$l"; done
+          sed -n '/^error/,+12p' cc.log | head -60 | cut -c1-1800 | while IFS= read -r l; do echo "::error ::CHECK $l"; done
           cargo check --workspace --all-targets --locked
       - name: cargo check luaur-rt feature surface (cold)
         run: cargo check -p luaur-rt --all-targets --locked --features send,async,serde,macros,typecheck

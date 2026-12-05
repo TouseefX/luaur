@@ -5,7 +5,6 @@ use crate::records::code_allocator::CodeAllocator;
 
 impl CodeAllocator {
     pub fn deallocate(&mut self, code_allocation_data: CodeAllocationData) {
-
         if code_allocation_data.allocation_start.is_null() {
             return;
         }

@@ -376,6 +376,7 @@ jobs:
           test -f snap.txt || exit 0
           grep -E "^TEST " snap.txt | cut -c1-900 \
             | while IFS= read -r l; do echo "::error ::$l"; done || true
+
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

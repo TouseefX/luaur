@@ -1725,3 +1725,66 @@ the job is green on `87810eb7`.
 No rustfmt could be installed in the agent sandbox, so the diff was taken
 from the CI job's own "Show required formatting diff" step, which prints
 `cargo fmt --all` output.
+
+## 25. `vector_library` ran with no setup at all
+
+`conformance_vector_library` in `tests/Conformance.test.cpp` passes
+`setup_native_helpers` as its setup lambda. The conformance fixture only uses
+the helper global `is_native_if_supported` (twice, both at the end); the
+`vector.*` function library it exercises 172 times comes from the standard
+libraries opened by `luaL_openlibs`, not from the setup.
+
+The codegen suite's `setup_for()` dispatch table had no arm for
+`"vector_library"`, so the fixture ran with `None` and its final
+`assert(is_native_if_supported())` died with `attempt to call a nil value`.
+
+This was invisible until §22 and §23 were fixed. The `vector.*` comparisons
+used to SIGILL early in the script, which crashed the process before it could
+reach the last line. Every attempt to diagnose the nil call at line 272 was
+therefore a red herring: the reported line is the *last* line of the file, not
+the line that misbehaves.
+
+The same class of bug was already recorded inside `setup_for()` for
+`coverage`, which "dies at line 49 on attempt to call a nil value because
+`getcoverage` was never registered". The general hazard is that a fixture
+missing from the dispatch table fails at whatever line first touches an
+injected global, and that line is rarely the first line of the file.
+
+## 26. `pcall` cannot catch an out-of-memory error
+
+`pcall.luau:172` is the first of a block of OOM-simulation checks:
+
+```lua
+checkresults({ false, "not enough memory" }, pcall(function() table.create(1e6) end))
+```
+
+A 1e6-element array part is 16 MB, so it succeeds. Upstream's conformance test
+never installs an OOM allocator either (`runConformance` calls
+`luaL_newstate()`), so the error has to come from the allocation itself.
+`table.create` reaches `luaH_resize` -> `luaM_newarray`, which throws
+`LUA_ERRMEM` and sets the error object from `LUA_MEMERRMSG`
+(`"not enough memory"`, `ldebug.h:13`). The port has that path: `lua_m_new_`
+and `lua_m_realloc_` both call `luaD_throw(L, LUA_ERRMEM)` when the block comes
+back null, and the message constant is present.
+
+What fails is the *recovery*. A minimal probe (`local f = function() return
+table.create(1000000) end; print(pcall(f))`) never returns; it traps in
+
+```
+LUAU_ASSERT failed: idx != 0 && (-idx) as isize <= (*L).top.offset_from((*L).base)
+  (crates/luaur-vm/src/functions/index_2_addr.rs:22)
+```
+
+i.e. a negative stack index past `L->top` during the unwinding of an `LUA_ERRMEM`
+throw. `lua_d_pcall`'s OOM branch (`lua_d_pcall.rs:52-75`) is the first suspect:
+it treats a cascading `ERRMEM` specially and calls `luaD_seterrorobj(L, status,
+(*L).top)`, and `luaD_seterrorobj` for `LUA_ERRMEM` is exactly the place that
+needs to materialise the `"not enough memory"` string — an allocation that can
+itself fail, which is the whole reason the branch exists.
+
+`pcall.luau:6` (`assert(t.n == #e)`) is where the mismatch is reported, but that
+is downstream: `checkresults` is comparing whatever `pcall` returned after the
+aborted recovery. The fixture also expects three distinct cascading outcomes
+across lines 172-179 (`"not enough memory"`, the handler's own string, and
+`"error in error handling"`), so the fix must reproduce `lua_d_pcall`'s full
+status matrix, not just make the common case work.

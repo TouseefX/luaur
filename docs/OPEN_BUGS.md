@@ -324,8 +324,10 @@ newly-enabled suite could reach.
 
 ### Current state of the codegen run
 
-`cargo nextest run --workspace` at `38d1f2b6`: **5801 of 5802 tests pass**,
-macOS is green, and the only failure is `buffers` on Linux/x86-64.
+`cargo nextest run --workspace`: **5801 of 5802 tests pass on Linux and 5798 of
+5799 on Windows** (the Windows count is smaller because some tests are
+`cfg`-excluded). In both cases the only failure is `buffers`, at the same
+assertion. macOS and the Formatting job are green.
 
 | fixture | O1 (the suite's level) | O2 |
 | --- | --- | --- |

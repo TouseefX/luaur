@@ -925,3 +925,59 @@ Attempted and abandoned; all four channels are blocked.
 The diagnostic scaffolding was reverted in `38169f4b`. Getting further needs
 either a Rust toolchain in the sandbox or a runner step that writes the
 backtrace into an annotation that reaches the API.
+
+## 6. A parity contract, and the divergence class it names
+
+The port has no written statement of what "parity with Luau 0.746" means, so
+every difference is argued case by case. Adding one is cheap and it closes a
+bug class this port has now hit repeatedly.
+
+**Unit of parity.** One conformance fixture: the Lua source in, the harness
+verdict out. That is what `luaur-conformance` already measures, and it is what
+the upstream C++ produces (`Conformance.test.cpp` lowers every fixture to both
+A64 and X64, so an A64 SIGILL on an x86 runner is a real port bug, not a
+platform difference).
+
+**Not acceptable:** a crash where upstream returns a value (this is the whole
+`SNAPBROKEN` list), a different numeric result, a different error class, or a
+different exit status.
+
+**Acceptable:** nothing in the current failure set. Every remaining difference
+is a defect, not a normalisation.
+
+### The class: divergence introduced while translating
+
+The VEX defects in section 5 are one instance of a general failure mode — a
+field transcribed into the wrong slot during translation, which no test
+distinguishes because the port compiles and the wrong value is still a valid
+constant. The response that worked was not reading more code; it was
+**extracting the upstream table mechanically and diffing against it**.
+
+That generalises. Any helper whose arguments are positional, same-typed
+constants (`mode`, `prefix`, `code`, `setW` here; sizes, offsets, opcode
+numbers elsewhere) is a candidate for the same treatment:
+
+1. parse the upstream call sites and build the expected table,
+2. parse the port's call sites and build the actual table,
+3. diff, and fail the build on any mismatch,
+4. mutation-test the diff against the defects already found.
+
+`scripts/check_vex_encoding.py` now does all four for the AVX emit helpers: 57
+upstream rows, 59 port call sites, comparing opcode, `setW`, VEX mmmmm and VEX
+pp, with one mutant per known defect plus two for the newly-covered fields.
+
+Two things this caught that inspection did not: `vroundss` and `vcmpeqps` both
+had the instruction's own opcode sitting in the VEX map field, on paths
+`math.floor`, `math.ceil` and vector compare all take.
+
+### Traps found while building that table
+
+Recorded because each one silently produces a *false pass*:
+
+- The port's immediate-taking helpers take `imm8` as a separate argument and
+  hard-code the opcode inside the emit function. Comparing that slot to an
+  opcode reports a mismatch that is not there.
+- `vmovsd`/`vmovss` have two upstream overloads (`0x10` store, `0x11` load).
+  A one-row-per-helper table picks one and flags the other.
+- `None == 0` is `False` in Python but a *missing* parse and a legitimate
+  literal `0` (AVX_NP) look identical unless checked. Both must be handled.

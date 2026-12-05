@@ -365,36 +365,6 @@ jobs:
             echo "::error title=test$n::$(printf '%s' "$line" | cut -c1-3800)"
           done < failed.log
 
-      # DIAGNOSTIC -- remove once the math fixture has a known fault site.
-      # Deliberately plain shell: no heredoc (a '|' inside one previously
-      # corrupted the `run:` block scalar), no python, no gdb (not installed).
-      - name: DIAG probe
-        if: runner.os == 'Linux' && failure()
-        shell: bash
-        run: |
-          set +e
-          say() { echo "::error ::DIAG $*"; }
-          # EXPERIMENT: udf() emits an all-zero A64 word. On x86 the interpreter
-          # decodes that with a hand-written decoder; if any path executes it,
-          # the all-zero word decodes as `add [rax], al` and faults on a null
-          # address -- which is precisely "SIGILL/SIGSEGV with no message".
-          # Emit a non-zero trap word (brk #1) instead and see whether the
-          # failure changes kind. Reverted immediately after.
-          sed -i 's/self.place_0(c"udf".as_ptr(), 0);/self.place_0(c"udf".as_ptr(), 0xD4200020);/' \
-            crates/luaur-code-gen/src/methods/assembly_builder_a_64_udf.rs
-          grep -n "place_0" crates/luaur-code-gen/src/methods/assembly_builder_a_64_udf.rs | while IFS= read -r l; do say "patched|$l"; done
-          for T in udata_direct; do
-            cargo nextest run --locked -p luaur-conformance \
-              --test conformance_codegen_suite --no-fail-fast "$T" -- \
-              --exact --nocapture > "/tmp/$T.txt" 2>&1 || true
-            say "=== $T ==="
-            sed -e 's/\x1b\[[0-9;]*m//g' "/tmp/$T.txt" \
-              | grep -nE "SIGILL|SIGSEGV|SIGTRAP|SIGABRT|passed|FAIL" \
-              | tail -6 | cut -c1-200 \
-              | while IFS= read -r l; do say "$T|$l"; done
-          done
-          git checkout -- crates/luaur-code-gen/src/methods/assembly_builder_a_64_udf.rs
-
       - name: Upload nextest log
         if: failure()
         uses: actions/upload-artifact@v4

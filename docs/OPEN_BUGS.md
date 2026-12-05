@@ -1090,3 +1090,85 @@ rule for `static.rust-lang.org` (plus either `crates.io` or a vendored
 dependency tree). It is not obtainable from npm, and release assets will not
 help while the CDN redirect is blocked. CI keeps compiling it, so the loop stays
 CI-driven.
+
+## 11. `math`'s fault site: a null-destination `memcpy` called from JIT code
+
+The toolchain blocker is gone (see §12), so this is the first crash with a real
+fault site rather than an inference.
+
+**Symptom.** `conformance_codegen_suite math --exact` dies with `SIGSEGV`,
+`rc=139`, and prints nothing.
+
+**Fault site**, captured by an `LD_PRELOAD` `SA_SIGINFO` handler:
+
+```
+SIGNAL 11 pc=0x7f4c6d926153 fault=(nil) rsp=0x7f4c6d7cf2b8 rbp=0x7f4c6d7cf3a0
+        rax=0x4008000000000000 rdi=0 rsi=0x400c000000000000
+```
+
+- The **fault address is `nil`** and **`rdi` is 0** — the destination pointer is
+  null.
+- `pc` falls inside `libc.so.6` (mapping `7f4c6d911000-7f4c6da67000`), at
+  `libc+0x15153`, an internal `memcpy`-family entry point (no exported symbol
+  covers it; the nearest export is a red herring).
+- `rax = 0x4008000000000000` is the IEEE-754 double **3.0**, and
+  `rsi = 0x400c000000000000` is **3.5**. A copy routine reading its arguments
+  through the wrong registers sees two consecutive integer indices.
+- The return address on the stack, `0x7f4c693c8ae7`, lands in the anonymous
+  `r-xp` mapping `7f4c693c7000-7f4c693f1000` — **the JIT-compiled code block**,
+  not the interpreter.
+
+So: JIT-generated code calls a libc block-copy with a null destination and an
+integer index where a length belongs. `math.luau` drives `math.round`,
+`math.clamp`, `math.sign`, `math.lerp`, `math.map`, `math.floor`, `math.ceil`,
+`math.min`/`max` heavily; numerics lowering through the vector/compare arms is
+the population to search, and §5 already fixed six VEX encodings on exactly
+those paths (which is why this fault moved from the assert site in
+`scoped_reg_x_64_alloc.rs` to here).
+
+Anything that lowers to a `movq`/`movupd` pair from float lanes into an
+`OPT_OP_D`-derived destination is the shape to check next.
+
+## 12. There *is* a local Rust toolchain: `@toolchain-bin/*` on npm
+
+Contradicts §10, which searched too narrowly and stopped at `rustup`, `rustc`
+and a C cross-toolchain. The registry does publish full official Rust
+distributions under a scope, as `.crate`-style payloads:
+
+| package | size | contents |
+| --- | --- | --- |
+| `@toolchain-bin/rustc-1.99.0-x86_64-unknown-linux-gnu` | 145 MB | `package/rustc/bin/rustc` — native ELF |
+| `@toolchain-bin/rust-std-1.99.0-x86_64-unknown-linux-gnu` | 57 MB | 63 `*.rlib` for `x86_64-unknown-linux-gnu` |
+| `@toolchain-bin/cargo-1.99.0-x86_64-unknown-linux-gnu` | 37 MB | `package/cargo/bin/cargo` |
+
+Unpack the three over one directory and it is a working sysroot
+(`rustc 1.99.0`, `cargo 1.99.0`). Three gotchas, each of which looks like a
+broken toolchain:
+
+1. **No exec bits** in the tarballs — `chmod +x` the bins, including
+   `lib/rustlib/*/bin/rust-lld` and `.../bin/gcc-ld/ld.lld`, or linking fails
+   with `lld-wrapper: could not exec rust-lld: Permission denied`.
+2. rustc defaults to `-fuse-ld=lld`; the bundled `ld.lld` must be reachable on
+   `PATH` or the link fails with `collect2: fatal error: cannot find 'ld'`.
+3. `rust-std` must be merged into the same root as `rustc`, not beside it.
+
+Dependencies come from a vendored directory built out of the `.crate` files.
+Every one of the 82 must get a `.cargo-checksum.json` with **`package` set to
+the SHA-256 of the `.crate` file** — copying only the per-file hashes leaves
+cargo failing with "checksum could not be calculated, but a checksum is listed
+in the existing lock file". With that, all 82 hashes matched the lockfile and
+`cargo metadata --locked` resolved the whole workspace offline.
+
+### Keep the build off the workspace volume
+
+`cargo build` put **5.3 GB** in `<repo>/target` on a 21 GB root. That directory
+is gitignored but still lives on the snapshot volume, and filling it is
+unrecoverable. Set `build.target-dir` to a path outside the repo:
+
+```toml
+[build]
+target-dir = "/tmp/luaur-target"
+```
+
+The repo itself is ~91 MB; the toolchain is ~640 MB and the vendor tree
+~170 MB, both of which belong outside the workspace too.

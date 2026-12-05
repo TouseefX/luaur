@@ -113,6 +113,21 @@ pub fn set_all_flags(value: bool) {
     FFlag::LuauIntegerFastcalls.set(value);
     FFlag::LuauIntegerLibrary.set(value);
     FFlag::LuauIntegerType2.set(value);
+    // Not part of upstream's setLuauFlags list by name -- upstream iterates
+    // every non-Debug flag -- but this list is written by hand and had drifted,
+    // leaving these four off. Each gates a VM path the port implements, so a
+    // `--codegen --fflags=true` run (the suite's second invocation) reaches code
+    // it was not reaching.
+    //
+    // Deliberately NOT added: LuauCompileFastpcall and LuauCompileRefactorFeedback.
+    // They gate bytecode the port cannot execute -- LOP_FASTPCALL has no VM
+    // implementation yet (docs/OPEN_BUGS.md #1a) and RefactorFeedback switches
+    // the feedback vector to the version-13 per-slot layout. Enabling them would
+    // make the compiler emit opcodes the VM rejects.
+    FFlag::LuauCompileTableBuiltinsCreateClear.set(value);
+    FFlag::LuauLoadExplicitGcDisable.set(value);
+    FFlag::LuauOptimizeStringGsub.set(value);
+    FFlag::LuauOptimizeStringSplit.set(value);
     FFlag::LuauIterativeInstantiationQueuer.set(value);
     FFlag::LuauKnowsTheDataModel3.set(value);
     FFlag::LuauLValueCompoundAssignmentVisitLhs.set(value);
@@ -596,5 +611,67 @@ mod fastflag_timetrace_tests {
         crate::LUAU_TIMETRACE_ARGUMENT!("k", "v");
         crate::FFlag::DebugLuauTimeTracing.set(true);
         assert_eq!(crate::FFlag::DebugLuauTimeTracing.get(), true);
+    }
+}
+
+#[cfg(test)]
+mod set_all_flags_tests {
+    /// `set_all_flags` is a hand-written list; upstream's `setLuauFlags`
+    /// (CLI/src/Flags.cpp:35) instead walks every registered non-`Debug` flag.
+    /// That difference is invisible until the list drifts, and it *has* drifted:
+    /// six `Luau*` flags were missing, four of which gate VM paths the port
+    /// implements, so the codegen suite was reaching less code than the
+    /// reference binary does.
+    ///
+    /// This pins the two together. The exclusions are the flags that are
+    /// deliberately never set, each for a reason recorded at its declaration.
+    #[test]
+    fn set_all_flags_matches_set_luau_bool_flags() {
+        use crate::records::f_value::set_luau_bool_flags;
+
+        // Deliberately excluded from `set_all_flags`:
+        //  - LuauCompileFastpcall: gates LOP_FASTPCALL, which has no VM
+        //    implementation (docs/OPEN_BUGS.md #1a).
+        //  - LuauCompileRefactorFeedback: switches the feedback vector to the
+        //    bytecode-13 per-slot layout.
+        //  - LuauExportValueSyntax / LuauExportValueTypecheck: known to
+        //    mis-compile an upvalue register; off on purpose.
+        let excluded = [
+            "LuauCompileFastpcall",
+            "LuauCompileRefactorFeedback",
+            "LuauExportValueSyntax",
+            "LuauExportValueTypecheck",
+        ];
+
+        // Start from all-off so a flag's own default cannot mask a gap.
+        set_luau_bool_flags(false);
+        crate::set_all_flags(false);
+        // Now let the exhaustive walker turn everything on...
+        set_luau_bool_flags(true);
+        // ...and snapshot which of them the hand-written list agrees with, by
+        // re-running the list on top of a fresh all-off state.
+        crate::set_all_flags(false);
+
+        let mut wrong = Vec::new();
+        unsafe {
+            use crate::records::f_value::FValueList;
+            use core::sync::atomic::Ordering;
+            let mut cur = <bool as FValueList>::head().load(Ordering::Relaxed) as *const _;
+            while !cur.is_null() {
+                let n = std::ffi::CStr::from_ptr((*cur).name).to_str().unwrap_or("");
+                if !n.starts_with("Debug") && !excluded.contains(&n) && !*(*cur).value.get() {
+                    wrong.push(n.to_string());
+                }
+                cur = *(*cur).next.get();
+            }
+        }
+
+        // Restore the all-on state the suite expects, then assert outside the
+        // unsafe block so a failure carries a readable message.
+        set_luau_bool_flags(true);
+        assert!(
+            wrong.is_empty(),
+            "these non-Debug flags are registered but `set_all_flags` does not set them: {wrong:?}"
+        );
     }
 }

@@ -138,38 +138,6 @@ jobs:
           cargo nextest run --workspace --locked --failure-output=immediate \
             2>&1 | sed -e "$ANSI" > nextest.log
 
-      # Temporary: the math fixture SIGSEGVs with no usable report. Capture a
-      # real backtrace from the crashing binary so the fault has a location
-      # instead of being guessed at. gdb is not installed on the runner, so use
-      # Rust's own handler: RUST_BACKTRACE=full prints the Rust frames for any
-      # fault raised through the std panic hook. Diagnostic only.
-      - name: DIAG backtrace for crashing fixtures
-        if: runner.os == 'Linux' && always()
-        continue-on-error: true
-        run: |
-          set -x
-          cargo nextest run --workspace --locked --no-run > /dev/null 2>&1 || true
-          BIN=$(find target/debug/deps -name 'conformance_codegen_suite-*' -type f -executable | head -1)
-          echo "BIN=$BIN"
-          : > diag.txt
-          for T in math integers_regspill tpack native_integer_spills udata_direct vector; do
-            echo "===== $T =====" >> diag.txt
-            RUST_BACKTRACE=full "$BIN" "$T" --exact --nocapture >> diag.txt 2>&1
-            echo "exit=$?" >> diag.txt
-          done
-          # The job log and the artifact bucket are both unreachable from where
-          # this run gets inspected, so push the output out as check-run
-          # annotations, which the API does return.
-          python3 - <<'PYEOF'
-          with open("diag.txt") as f, open("annotations.txt", "w") as out:
-              for line in f:
-                  line = line.rstrip()
-                  if not line:
-                      continue
-                  out.write("::error ::DIAG " + line[:190].replace("%", "%25") + "\n")
-          PYEOF
-          test -s annotations.txt && cat annotations.txt || echo "no diag lines"
-
       # Annotations are capped per step and unrelated log lines would eat the
       # budget, so match only nextest's own report lines. The full log is also
       # uploaded so it can be inspected without the Actions web UI.

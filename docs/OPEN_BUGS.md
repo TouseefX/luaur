@@ -843,3 +843,85 @@ Coverage is split across two tests, one per side of the limit:
 divergence was invisible: every failure looked identical. It now reports the
 underlying location and message (`CompileError::message()`).
 
+
+## 5. X64 emit helpers wrote corrupt VEX prefixes — six fixed, `math` still SIGSEGVs
+
+`math` is the last unexplained crash in the codegen suite. It used to be a
+`SIGTRAP` in `ScopedRegX64::alloc`; it is now a `SIGSEGV`, so the trap that
+masked it is gone and the real fault is exposed. This section records what was
+fixed on the way, so none of it is re-diagnosed.
+
+### Root cause of the original SIGTRAP
+
+`IrCmd::MULADD_NUM`'s FMA3 path allocated its temporary twice:
+
+```rust
+ScopedRegX64 optBTmp { .. };
+optBTmp.alloc(SizeX64::dword);            // stray — no upstream counterpart
+if OP_B is Constant { optBTmp.alloc(SizeX64::xmmword); ... }
+```
+
+`ScopedRegX64::alloc` asserts `reg == noreg`, so the second call trapped on the
+first instruction that took this arm. Upstream (`IrLoweringX64.cpp:806-817`)
+declares the `ScopedRegX64` and allocates it once, inside the `Constant` branch.
+Removed in `de1d1cae`. That is also why the bug survived review: it had the
+wrong *size* as well (`dword` for a double temporary), so even a version without
+the assert would have mis-allocated.
+
+### The VEX encoding defect class
+
+`vfmadd213pd` is what `MULADD_NUM` emits on any FMA3-capable CPU, so removing
+the trap immediately exposed the next layer: six AVX emit helpers were building
+malformed VEX prefixes, because the opcode or the opcode-map byte had been
+transcribed into the wrong trailing slot.
+
+Upstream `placeAvx` takes `mode` (VEX mmmmm: `AVX_0F`/`AVX_0F38`/`AVX_0F3A`
+== 1/2/3) and `prefix` (VEX pp: `AVX_NP`/`AVX_66`/`AVX_F3`/`AVX_F2` == 0/1/2/3)
+as its last two arguments. The port forwarded raw x86 bytes and normalises
+them in `place_vex`, which is fine — but a value that normalises to *nothing*
+overflows its field and corrupts the byte.
+
+| helper | was | upstream | reachable via |
+| --- | --- | --- | --- |
+| `vfmadd213pd` | `0x0F, 0x38` | `AVX_0F38, AVX_66` | `MULADD_NUM` |
+| `vfmadd213ps` | `0x0F, 0x38` | `AVX_0F38, AVX_66` | `MULADD_VEC` |
+| `vcmpltss` | `0xc2, 0x0f` | `AVX_0F, AVX_F3` | `SIGN_FLOAT` |
+| `vblendvps` | `0x4a, 0x4a` | `AVX_0F3A, AVX_66` | `SIGN_FLOAT`, `SELECT_VEC` |
+| `vroundss` | `0x0a, 0x66` | `AVX_0F3A, AVX_66` | `FLOOR_FLOAT`, `CEIL_FLOAT` |
+| `vcmpeqps` | `0xc2, 0` | `AVX_0F, AVX_NP` | vector compare |
+
+Fixed in `c4d57fcf`, `f8fbb901` and `b4560e0e`.
+
+`scripts/check_vex_encoding.py` now compares all 49 helpers against a table
+lifted from upstream `AssemblyBuilderX64.cpp`, and
+`scripts/test_check_vex_encoding.py` mutation-tests it against all six original
+defects. Both run in CI.
+
+**The checker earned that mutation suite the hard way.** Its first version
+regex-scraped the trailing arguments, matched *zero* helpers, and printed
+`OK ... exit 0` — it would have certified the tree as correct while checking
+nothing. It now fails outright if it parses fewer than 25 call sites.
+
+### What is still wrong with `math`
+
+The fixture still `SIGSEGV`s, so at least one more defect is in this path.
+Nothing in the MULADD_NUM, SIGN_FLOAT, FLOOR_FLOAT/CEIL_FLOAT or vector-compare
+arms differs from upstream by inspection, and there is no Rust toolchain in the
+development sandbox, so a backtrace is required to go further. Note that
+**every one of the fixed defects above was on the path `math` takes** —
+`math.floor`, `math.ceil`, `math.sign`, `math.clamp` and `math.lerp` all lower
+through these arms — so the remaining fault is likely a third layer of the same
+area rather than something unrelated.
+
+### Dead end: getting a backtrace out of CI
+
+Attempted and abandoned; all four channels are blocked.
+
+* `gh api .../jobs/<id>/logs` redirects to `productionresultssa*.blob.core.windows.net`, which is not reachable from the sandbox (`EOF`).
+* The uploaded `nextest.log` artifact lives in the same blocked bucket.
+* `::notice::` lines emitted by a step never appear in `check-runs/<id>/annotations`; only the `::error ::` form used by the `SITES` lines does.
+* With `::error ::` the lines were still empty, because the diagnostic step ran before any test binary existed (`find target/debug/deps` matched nothing) and gdb is not installed on the runner (`exit 127`).
+
+The diagnostic scaffolding was reverted in `38169f4b`. Getting further needs
+either a Rust toolchain in the sandbox or a runner step that writes the
+backtrace into an annotation that reaches the API.

@@ -38,7 +38,7 @@ local function simple_byte_reads()
 
   buffer.writei8(b, 16, x)
 
-  assert(not native_check or is_native_if_supported())
+  error("PROBE41 entry=" .. tostring(native_check) .. " exit=" .. tostring(is_native_if_supported()), 0)
 end
 
 simple_byte_reads()

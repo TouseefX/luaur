@@ -937,28 +937,23 @@ end)() == 462)
 assert((function() local function fact(n) return n < 1 and 1 or n * fact(n-1) end return fact(5) end)() == 120)
 
 -- basic compound assignment
-do
-    local got = (function()
-        local a = 1
-        b = 2
-        local c = { value = 3 }
-        local d = { 4 }
-        local e = 3
-        local f = 2
+assert((function()
+    local a = 1
+    b = 2
+    local c = { value = 3 }
+    local d = { 4 }
+    local e = 3
+    local f = 2
 
-        a += 5
-        b -= a
-        c.value *= 3
-        d[1] /= b
-        e %= 2
-        f ^= 4
+    a += 5
+    b -= a
+    c.value *= 3
+    d[1] /= b
+    e %= 2
+    f ^= 4
 
-        return concat(a,b,c.value,d[1],e,f)
-    end)()
-    if got ~= "6,-4,9,-1,1,16" then
-        error("PROBE946 got=" .. tostring(got), 0)
-    end
-end
+    return concat(a,b,c.value,d[1],e,f)
+end)() == "6,-4,9,-1,1,16")
 
 -- compound concat
 assert((function()

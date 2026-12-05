@@ -58,6 +58,20 @@ CASES = [
         "            0xc2,\n            0,\n",
         1,
     ),
+    (
+        "vfmadd213ps: setW dropped (wrong operand size)",
+        "assembly_builder_x_64_vfmadd_213_ps.rs",
+        "            0xA8,\n            false,\n",
+        "            0xA8,\n            true,\n",
+        1,
+    ),
+    (
+        "vmulsd: opcode 0x5C (vsubsd)",
+        "assembly_builder_x_64_vmulsd.rs",
+        "            0x59,\n",
+        "            0x5c,\n",
+        1,
+    ),
     ("CONTROL: unmodified tree must stay green", None, None, None, 0),
 ]
 

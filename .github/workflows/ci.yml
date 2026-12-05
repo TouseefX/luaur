@@ -376,7 +376,6 @@ jobs:
       # reaches this run's check-run from a step that is not the failure reporter.
       - name: DIAG native backtraces
         if: runner.os == 'Linux' && failure()
-        continue-on-error: true
         shell: bash
         run: |
           set -u
@@ -384,8 +383,7 @@ jobs:
           test -n "$BIN" || { echo "::error ::DIAG no suite binary found"; exit 0; }
           echo "::error ::DIAG using $(basename "$BIN")"
           for T in math udata_direct integers_regspill; do
-            echo "::error ::DIAG probing $T"
-          python3 - "$BIN" "$T" <<'PYEOF' > "diag_$T.txt" 2>&1 || true
+            python3 - "$BIN" "$T" <<'PYEOF' > "diag_$T.txt" 2>&1 || true
           import faulthandler, subprocess, sys, signal
           binp, tname = sys.argv[1], sys.argv[2]
           # The fault happens in the child; run it via the shell so faulthandler
@@ -405,17 +403,6 @@ jobs:
             grep -v '^$' "diag_$T.txt" | head -40 | cut -c1-900 \
               | while IFS= read -r l; do echo "::error ::DIAG-$T $l"; done
           done
-          # The annotations API is capped per step and drops these, and the job
-          # log lives in an unreachable blob store. The job summary is served
-          # from a different endpoint, so publish there too.
-          {
-            echo '## Native backtraces (diagnostic)'
-            for T in math udata_direct integers_regspill; do
-              echo; echo "### $T"; echo '```'
-              head -40 "diag_$T.txt" 2>/dev/null || echo "(no output)"
-              echo '```'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
 
       # Per-failing-test reason, in its own step because GitHub caps annotations
       # per step and the reporter step's budget is already spent on SNAP/SITES.

@@ -1,3 +1,4 @@
+use crate::macros::codegen_assert::CODEGEN_ASSERT;
 use crate::records::assembly_builder_x_64::AssemblyBuilderX64;
 
 impl AssemblyBuilderX64 {

@@ -387,9 +387,15 @@ jobs:
           grep -nE "SIGSEGV|SIGILL|SIGABRT|signal:|panicked|Running |FAIL|try: " \
             /tmp/m.txt | tail -12 | cut -c1-300 \
             | while IFS= read -r l; do say "hit|$l"; done
-          say "--- tail ---"
-          tail -15 /tmp/m.txt | cut -c1-300 \
-            | while IFS= read -r l; do say "tail|$l"; done
+          # The 30 lines around the signal report: nextest prints the failure
+          # header, any captured stderr, then a recap.
+          LN=$(grep -nE "SIGSEGV|SIGILL" /tmp/m.txt | head -1 | cut -d: -f1)
+          say "signal at line ${LN:-?}"
+          if [ -n "$LN" ]; then
+            S=$((LN > 30 ? LN - 30 : 1))
+            sed -n "${S},$((LN + 20))p" /tmp/m.txt | sed -e 's/\x1b\[[0-9;]*m//g' | cut -c1-300 \
+              | while IFS= read -r l; do say "ctx|$l"; done
+          fi
 
       - name: Upload nextest log
         if: failure()

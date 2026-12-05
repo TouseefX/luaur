@@ -265,19 +265,20 @@ jobs:
       # making a real formatting break look like an infrastructure error
       # (and vice versa). Everything here is best-effort; the `--check`
       # step above owns the pass/fail.
-      - name: TEMP which files rustfmt rewrites
+      - name: TEMP dump rustfmt result for the codegen suite
         if: failure()
         continue-on-error: true
         run: |
+          F=crates/luaur-conformance/tests/conformance_codegen_suite.rs
+          cp "$F" /tmp/before.rs
           cargo fmt --all 2>/dev/null || true
-          git status --porcelain | sed 's/^...//' > /tmp/touched.txt
-          echo "::error::TOUCHED::$(tr '\n' ' ' < /tmp/touched.txt | fold -w 800 | head -1)"
-          git --no-pager diff -U0 -- crates/luaur-conformance/tests/conformance_codegen_suite.rs | tr '\n' '~' | fold -w 700 > /tmp/dc.txt
+          diff -u /tmp/before.rs "$F" > /tmp/du.txt || true
+          tr '\n' '~' < /tmp/du.txt | fold -w 700 > /tmp/duc.txt
           n=1
           while IFS= read -r line; do
-            echo "::error::D$n::$line"
+            echo "::error::DU$n::$line"
             n=$((n+1)); [ $n -gt 8 ] && break
-          done < /tmp/dc.txt
+          done < /tmp/duc.txt
 
       - name: Show required formatting diff
         if: failure()

@@ -169,9 +169,7 @@ fn setup_for(
         // native_userdata, the userdata remapper) alongside the native ones.
         // The interpreter suite already has faithful composites for these; reuse
         // them instead of duplicating the lambdas.
-        "vector" | "native_types" => {
-            Some(conformance_vector_setup::conformance_vector_setup)
-        }
+        "vector" | "native_types" => Some(conformance_vector_setup::conformance_vector_setup),
         "native_userdata" => {
             Some(conformance_native_userdata_setup::conformance_native_userdata_setup)
         }

@@ -44,17 +44,6 @@ jobs:
   test:
     name: Test — ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    # `ci-lite` on a branch or commit message runs only the fast static gates
-    # (format, clippy-ish build, the codegen source checkers) and skips the
-    # three-OS test matrix, which is ~2 min cached but still three runners.
-    # Used for the checkers themselves, which cannot affect test outcomes.
-    # `head_commit` is populated for `push` but null for `pull_request`, where
-    # the message lives on `pull_request.head` — read whichever exists.
-    if: >-
-      !contains(
-        coalesce(github.event.head_commit.message, github.event.pull_request.head_commit.message, ''),
-        'ci-lite'
-      )
     strategy:
       # Don't let a failure on one OS cancel the others — we want the full
       # cross-platform picture on every run.

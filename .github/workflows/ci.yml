@@ -279,6 +279,9 @@ jobs:
         if: failure()
         continue-on-error: true
         run: |
+          # Ask rustfmt for its own diagnostics on the whole tree.
+          cargo fmt --all --check 2>&1 | head -40 > /tmp/chk.txt || true
+          echo "::error::CHK::$(tr '\n' '|' < /tmp/chk.txt | fold -w 800 | head -8 | tr '\n' '~')"
           cargo fmt --all 2>/tmp/fmterr.txt || true
           echo "::error::FMTERR::$(tr '\n' '|' < /tmp/fmterr.txt | fold -w 800 | head -6 | tr '\n' '~')"
           git --no-pager diff -U0 | tr '\n' '|' | fold -w 900 > /tmp/one.txt

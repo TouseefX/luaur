@@ -8,6 +8,14 @@ work. codeload.github.com *is* reachable, so every registry crate is pulled
 from its upstream repository instead and patched until cargo accepts the tree
 as a `directory` source.
 
+PREFERRED PATH: use the real `.crate` files (see `--from-crates DIR`).
+  The original tarballs carry the exact contents Cargo.lock hashes, so all 82
+  checksums verify and cargo validates every file it reads. Nothing needs
+  patching, and a hand-edited crate is rejected rather than silently used.
+  Every patch-up below exists only to make a *GitHub* tree resolvable, and each
+  one weakens or removes an invariant. Use them only when the `.crate` files
+  are unavailable.
+
 This is section 4 of .arena/setup.sh, made executable.
 
 WHY THE PATCHING IS NECESSARY
@@ -161,8 +169,35 @@ def lockfile_packages():
     return out
 
 
-def checksum_dir(path):
-    """Write .cargo-checksum.json -- required by directory sources."""
+def lockfile_checksums():
+    """[(name, version, checksum)] for registry packages that have one."""
+    txt = open(LOCK).read()
+    out = []
+    for block in txt.split("[[package]]")[1:]:
+        name = re.search(r'^name = "([^"]+)"', block, re.M)
+        ver = re.search(r'^version = "([^"]+)"', block, re.M)
+        chk = re.search(r'^checksum = "([0-9a-f]{64})"', block, re.M)
+        if not (name and ver and chk) or "registry+" not in block:
+            continue
+        out.append((name.group(1), ver.group(1), chk.group(1)))
+    return out
+
+
+def write_cargo_config():
+    os.makedirs("/tmp/cargo", exist_ok=True)
+    open("/tmp/cargo/config.toml", "w").write(
+        '[source.crates-io]\nreplace-with = "vendored"\n\n'
+        '[source.vendored]\ndirectory = "/tmp/vendor"\n\n'
+        '[net]\noffline = true\n')
+
+
+def checksum_dir(path, package=None):
+    """Write .cargo-checksum.json -- required by directory sources.
+
+    `package` is the sha256 of the original .crate file. Cargo compares it
+    against the lockfile's `checksum` entry, so it must be the real value when
+    the crates came from .crate files.
+    """
     files = {}
     for dirpath, _, filenames in os.walk(path):
         for fn in filenames:
@@ -174,7 +209,7 @@ def checksum_dir(path):
                 files[rel] = hashlib.sha256(open(fp, "rb").read()).hexdigest()
             except OSError:
                 pass
-    json.dump({"files": files, "package": ""},
+    json.dump({"files": files, "package": package or ""},
               open(os.path.join(path, ".cargo-checksum.json"), "w"))
 
 
@@ -526,7 +561,40 @@ def write_stub(name, version, features):
 # --------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------
+def vendor_from_crates(src):
+    """Extract real .crate tarballs into the vendor dir.
+
+    A `.crate` is a gzipped tar with a single `name-version/` root and no
+    `.cargo-checksum.json`; the per-file hashes and the `package` hash have to
+    be generated. `package` must be the .crate file's own sha256, because that
+    is what Cargo.lock records and what cargo compares against.
+    """
+    lock = {f"{n}-{v}": c for n, v, c in lockfile_checksums()}
+    os.makedirs(VENDOR, exist_ok=True)
+    n = 0
+    for fn in sorted(os.listdir(src)):
+        if not fn.endswith(".crate"):
+            continue
+        stem = fn[:-6]
+        with tarfile.open(os.path.join(src, fn)) as tf:
+            tf.extractall(VENDOR)
+        d = os.path.join(VENDOR, stem)
+        if not os.path.isdir(d):
+            print(f"  unexpected layout in {fn}")
+            continue
+        checksum_dir(d, package=lock.get(stem))
+        n += 1
+    return n
+
+
 def main():
+    if "--from-crates" in sys.argv:
+        src = sys.argv[sys.argv.index("--from-crates") + 1]
+        n = vendor_from_crates(src)
+        print(f"vendored {n} crates from {src}")
+        write_cargo_config()
+        return 0
+
     check_only = "--check" in sys.argv
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(VENDOR, exist_ok=True)

@@ -20,17 +20,15 @@ if [ ! -x /tmp/tc/bin/rustc ]; then
     exit 1
 fi
 
-# The vendored tree has stale checksums by construction; cargo compares the
-# lock's expected checksums against it. Strip them (Cargo.lock is
-# skip-worktree'd so this never lands in a commit).
-python3 - <<'PY'
-import re
-p = '/home/user/luaur/Cargo.lock'
-s = open(p).read()
-s2 = re.sub(r'^checksum = "[0-9a-f]{64}"\n', '', s, flags=re.M)
-if s2 != s:
-    open(p, 'w').write(s2)
-PY
+# The vendor tree comes from the real .crate files, so the lockfile's checksums
+# are genuine and cargo validates them. Only guard against the lock having been
+# stripped to "" by an earlier run of the (now removed) stripping step.
+if ! grep -q '^checksum = "[0-9a-f]' "$R/Cargo.lock"; then
+    echo "Cargo.lock has no real checksums; restoring it" >&2
+    ( cd "$R" && git update-index --no-skip-worktree Cargo.lock 2>/dev/null
+      git checkout -- Cargo.lock
+      git update-index --skip-worktree Cargo.lock 2>/dev/null )
+fi
 
 cd "$R" || exit 1
 cargo build -p luaur-conformance --tests "$@"

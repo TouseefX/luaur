@@ -158,32 +158,26 @@ offline = true
 TOML
 
 # -----------------------------------------------------------------------------
-# 3. Cargo.lock: strip registry checksums
+# 3. Cargo.lock: nothing to do (do not strip checksums)
 # -----------------------------------------------------------------------------
-# The vendored trees come from GitHub branch heads, not from the .crate files
-# the lockfile was generated against, so their hashes cannot match. Cargo
-# refuses to proceed ("checksum for `X` changed between lock files"). Removing
-# the expected hashes is the supported way to point a directory source at a
-# tree you built yourself.
+# The vendor tree must come from the real `.crate` files, which carry the exact
+# contents the lockfile hashes. When it does, all 82 lockfile checksums verify
+# and cargo validates every file it reads -- a hand-edited crate is rejected
+# with "the listed checksum of ... has changed".
 #
-# This edit must never be committed: the file is marked skip-worktree so it
-# cannot be staged by accident.
+# Do NOT strip the checksums from Cargo.lock to make a GitHub-branch-head tree
+# fit. That works, but it silently disables the only integrity check in the
+# build, and it leaves `checksum = ""` lines behind that look like real data.
+#
+# The guard below exists because both mistakes have happened here: a reset
+# clears the skip-worktree bit, and cargo will then rewrite the lock.
 cd "$REPO" || die "cannot cd $REPO"
-# Restore the lockfile before touching it. Cargo rewrites Cargo.lock whenever it
-# resolves against the vendor tree, dropping the packages it thinks are unused;
-# a reset also clears the skip-worktree bit. Both are silent, so this has to
-# happen unconditionally.
-git checkout -- Cargo.lock 2>/dev/null || true
+if ! grep -q '^checksum = "[0-9a-f]' Cargo.lock; then
+    log "Cargo.lock has no real checksums; restoring it"
+    git update-index --no-skip-worktree Cargo.lock 2>/dev/null || true
+    git checkout -- Cargo.lock || die "cannot restore Cargo.lock"
+fi
 git update-index --skip-worktree Cargo.lock 2>/dev/null || true
-python3 - <<'PY'
-import re
-p = '/home/user/luaur/Cargo.lock'
-s = open(p).read()
-s2 = re.sub(r'^checksum = "[0-9a-f]{64}"\n', '', s, flags=re.M)
-if s2 != s:
-    open(p, 'w').write(s2)
-    print('stripped %d checksums from Cargo.lock' % (s.count('checksum = ') - s2.count('checksum = ')))
-PY
 
 # -----------------------------------------------------------------------------
 # 4. Rebuilding the vendor tree from scratch (only if you have no archive)

@@ -2075,6 +2075,13 @@ implement `FFlag::LuauCompileConcatTargetTop`
 because the flag defaults to false, but it is a real gap: the flag cannot be
 enabled, and it should be ported before anyone tries.
 
+**Hardening applied while on this path.** `luau_reg_value_int` used a hardcoded
+stride `ri * 16` where upstream computes `ri * sizeof(TValue) + offsetof(TValue, value)`
+(`EmitCommonX64.h:120`). `sizeof(TValue)` is verified 16 with `value` at offset 0
+(align 8, `tt` at 12), so the arithmetic was right and this changed no output —
+but it was the same shape of bug as §30a, so it now derives both numbers. This
+is not the §31 cause.
+
 **Observation that constrains the search.** In the failing prefix, the corrupt
 slot is `frame.top - 1` for the crashing frame, and the value has
 `tt = LUA_TSTRING` with payload `0x2` — i.e. the payload word holds a *tag*

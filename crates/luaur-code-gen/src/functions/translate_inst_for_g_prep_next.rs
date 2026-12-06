@@ -40,7 +40,10 @@ pub fn translate_inst_for_g_prep_next(build: &mut IrBuilder, pc: *const Instruct
     );
 
     let vm_reg_ra_plus_2 = build.vm_reg(ra + 2);
-    let const_tag_lightuserdata = build.const_tag(6);
+    // C++: IrTranslation.cpp:1709 `constTag(LUA_TLIGHTUSERDATA)`.
+    // Was a bare `6`, which is LUA_TSTRING -- it left R+2 holding a NULL
+    // pointer tagged as a string, i.e. a corrupt TValue inside L->top.
+    let const_tag_lightuserdata = build.const_tag(lua_Type::LUA_TLIGHTUSERDATA as u8);
     build.inst_ir_cmd_ir_op_ir_op(IrCmd::STORE_TAG, vm_reg_ra_plus_2, const_tag_lightuserdata);
 
     build.inst_ir_cmd_ir_op(IrCmd::JUMP, target);

@@ -73,6 +73,11 @@ pub unsafe fn lower_function_x_64(
 
     compute_cfg_info(&mut ir.function);
 
+    #[cfg(feature = "std")]
+    if std::env::var_os("LUAU_NO_CONSTPROP").is_none() {
+        const_prop_in_block_chains(ir);
+    }
+    #[cfg(not(feature = "std"))]
     const_prop_in_block_chains(ir);
 
     if !luaur_common::FFlag::DebugCodegenOptSize.get() {
@@ -102,6 +107,12 @@ pub unsafe fn lower_function_x_64(
         }
     }
 
+    // Experiment hook: allow disabling the dead-store pass to isolate bugs.
+    #[cfg(feature = "std")]
+    if std::env::var_os("LUAU_NO_DEADSTORE").is_none() {
+        mark_dead_stores_in_block_chains(ir);
+    }
+    #[cfg(not(feature = "std"))]
     mark_dead_stores_in_block_chains(ir);
 
     compute_cfg_block_edges(&mut ir.function);

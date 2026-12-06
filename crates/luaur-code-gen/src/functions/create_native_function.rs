@@ -54,6 +54,40 @@ pub unsafe fn create_native_function_x_64(
         annotator_context: core::ptr::null_mut(),
     };
 
+    #[cfg(feature = "std")]
+    if std::env::var_os("LUAU_LIST_PROTOS").is_some() {
+        let nm = if (*proto).debugname.is_null() {
+            std::string::String::from("<anon>")
+        } else {
+            let c = luaur_vm::macros::getstr::getstr((*proto).debugname as *const _);
+            std::ffi::CStr::from_ptr(c).to_string_lossy().into_owned()
+        };
+        std::eprintln!("[proto] bytecodeid={} name={} line={} sizecode={} maxstack={}",
+            (*proto).bytecodeid, nm, (*proto).linedefined, (*proto).sizecode, (*proto).maxstacksize);
+    }
+
+    #[cfg(feature = "std")]
+    if let Ok(want) = std::env::var("LUAU_DUMP_LINE") {
+        if let Ok(ln) = want.parse::<i32>() {
+            if !proto.is_null() && (*proto).linedefined as i32 == ln {
+                std::println!("=== IR DUMP line {} ===", ln);
+                crate::functions::dump::dump(&mut ir.function);
+                std::println!("=== END ===");
+            }
+        }
+    }
+
+    // Experiment hook: skip lowering a proto whose line matches LUAU_SKIP_LINE.
+    #[cfg(feature = "std")]
+    if let Ok(want) = std::env::var("LUAU_SKIP_LINE") {
+        if let Ok(ln) = want.parse::<i32>() {
+            if !proto.is_null() && (*proto).linedefined as i32 == ln {
+                *result = CodeGenCompilationResult::CodeGenOverflowBlockLimit;
+                return None;
+            }
+        }
+    }
+
     if !lower_function_x_64(
         &mut ir,
         build,

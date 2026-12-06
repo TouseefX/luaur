@@ -2039,3 +2039,59 @@ appending `return('OK')` is *not* a reliable bisect here: prefixes 265 and 270
 fail while 300 passes, because the trigger depends on how much accumulated
 state precedes the chunk. Several of the constructs at 255-265 run clean in
 isolation. Treat prefix bisects as hints only.
+
+### 31a. Second investigation round — what §31 rules out, and what is still open
+
+A full second pass over this bug verified the following **against upstream, by
+reading both sides**, and each is faithful. Do not re-audit these:
+
+- `luaV_concat` (`lvmutils.cpp:463-525`): the `for (n = 1; n < total && tostring(top - n - 1); n++)`
+  length loop, the `for (i = n; i > 0; i--)` copy loop, the `setsvalue(L, top - n, …)`
+  result store, and the `total -= n - 1; last -= n - 1; while (total > 1)` tail.
+  There is genuinely **no** `L->top` write in either version — I initially
+  suspected a missing one and confirmed by reading the whole function that
+  upstream has none.
+- `translateInstConcat` (`IrTranslation.cpp:2289-2302`) and its lowering
+  (`IrLoweringX64.cpp:2282-2292`), including `emitUpdateBase`.
+- `emitUpdateBase` (`EmitCommonX64.cpp:365-368`), `emitReturn`
+  (`EmitCommonX64.cpp:465-481`), `STORE_SPLIT_TVALUE` lowering
+  (`IrLoweringX64.cpp:332-366`).
+- `markroot` (`lgc.cpp:945-978`), `atomic` (`lgc.cpp:1028-1100`),
+  `propagatemark`'s `LUA_TTHREAD` case (`lgc.cpp:578-603`), `clearstack`
+  (`lgc.cpp:503-508`), `traversestack` (`lgc.cpp:455-466`), `setobj`/`setobj2s`
+  (`lobject.h:232-268`), and `vm_protect` (`lvmexecute.cpp`).
+- `tryReplaceTagWithFullStore`: the port omits upstream's
+  `regInfo.tagSourceInstIdx`, but that field is only consumed under
+  `FFlag::LuauCodegenDseTrackTagInvalidation`, which defaults to **false**
+  (`LUAU_FASTFLAGVARIABLE` with no value → false). The port's unconditional
+  `knownTag = tag` therefore matches upstream's off-branch. Not a bug.
+
+**New divergence found (not yet shown to be causal).** The port does not
+implement `FFlag::LuauCompileConcatTargetTop`
+(`Compiler.cpp:2536`, `4988); it hardcodes `compileExprTemp`
+(the flag's false branch) at both CONCAT emission sites
+(`compiler_compile_expr_binary.rs:123-135`,
+`compiler_compile_stat_compound_assign.rs:67-81`). That is correct for 0.746
+because the flag defaults to false, but it is a real gap: the flag cannot be
+enabled, and it should be ported before anyone tries.
+
+**Observation that constrains the search.** In the failing prefix, the corrupt
+slot is `frame.top - 1` for the crashing frame, and the value has
+`tt = LUA_TSTRING` with payload `0x2` — i.e. the payload word holds a *tag*
+(`LUA_TLIGHTUSERDATA`). A well-formed Luau TValue always has
+`(payload & 7) == 0` precisely because the tag occupies the low bits of that
+word when misread. A store that writes `tt = LUA_TSTRING` and leaves a tag in
+the payload can only come from a **32-bit** store into the payload word (e.g.
+writing `last` or `nresults`), or from a split store whose value half never
+landed. Grepping the x64 lowering for any `SizeX64::dword` store against
+`offset_of!(TValue, value)` (rather than `value_int` or `tt`) is the next thing
+to do — that is the shape of bug that produces exactly this bit pattern, and it
+would be invisible on the interpreter path.
+
+**Why prefix-bisecting misleads here.** Deleting *any* of lines 240-265 makes
+the crash disappear, and adding `-- pad` comment lines also makes it disappear,
+while the same statements pass in isolation. The trigger is a GC-timing
+threshold, not a construct: `L->top == ci->top` when the atomic phase runs, so
+`clearstack` does not cover the frame's own slots and `traversestack` scans one
+slot that a preceding native frame left stale. Chasing the smallest reproducer
+by line count is not going to work.

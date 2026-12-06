@@ -1168,15 +1168,29 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         }
                     }
 
-                    if luaur_common::FFlag::LuauCallFeedback.get() {
-                        continue 'dispatch;
-                    } else {
-                        // intentional fallthrough to CALL (C++ case fallthrough):
-                        // pc points at the CALL instruction, so re-dispatching
-                        // fetches exactly the opcode C++ forces here
-                        LUAU_ASSERT!(LUAU_INSN_OP!(*pc) == LuauOpcode::LOP_CALL as u32);
-                        continue 'dispatch;
-                    }
+                    // C++ falls out of `VM_CASE(LOP_NAMECALL)` into a bare
+                    // `VM_NEXT()` (lvmexecute.cpp:1051-1053) with no flag test
+                    // at all: after NAMECALL the next instruction is always the
+                    // CALL, so re-dispatching is unconditional.
+                    //
+                    // The port used to guard this with `FFlag::LuauCallFeedback`
+                    // and assert `*pc == LOP_CALL` on the other arm. Both were
+                    // wrong, and `LuauCallFeedback` does not even exist in
+                    // 0.746 -- it is a port-only flag (the upstream flag is
+                    // `LuauEmitCallFeedback`, read by the compiler). The
+                    // compiler emits `LOP_CALLFB` when `LuauEmitCallFeedback` is
+                    // on, but the VM decided whether to tolerate the following
+                    // `CALLFB` from the unrelated `LuauCallFeedback`, so the two
+                    // disagreed the moment either flag was set independently --
+                    // the assert fired on `conformance_classes` as soon as that
+                    // test stopped setting the same flags as everything else.
+                    // Upstream must accept both, so no flag belongs here.
+                    debug_assert!(
+                        LUAU_INSN_OP!(*pc) == LuauOpcode::LOP_CALL as u32
+                            || LUAU_INSN_OP!(*pc) == LuauOpcode::LOP_CALLFB as u32,
+                        "instruction after NAMECALL must be CALL or CALLFB"
+                    );
+                    continue 'dispatch;
                 }
                 LuauOpcode::LOP_CALL => {
                     // lvmexecute.cpp:1038
@@ -4455,9 +4469,15 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                                     );
                                     let call_insn = *pc;
                                     pc = pc.add(1);
-                                    if luaur_common::FFlag::LuauCallFeedback.get()
-                                        && LUAU_INSN_OP!(call_insn) == LuauOpcode::LOP_CALLFB as u32
-                                    {
+                                    // lvmexecute.cpp:3623-3624 skips the CALLFB
+                                    // aux word unconditionally. The port gated
+                                    // this on `LuauCallFeedback`, a flag that
+                                    // does not exist in 0.746, so when the
+                                    // compiler emitted CALLFB (under
+                                    // `LuauEmitCallFeedback`) but this VM flag
+                                    // was off, the aux word was executed as an
+                                    // instruction.
+                                    if LUAU_INSN_OP!(call_insn) == LuauOpcode::LOP_CALLFB as u32 {
                                         pc = pc.add(1);
                                     }
 

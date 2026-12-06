@@ -11,9 +11,15 @@ const ITERATE_OVER: *const c_char = b"iterate over\0".as_ptr() as *const c_char;
 #[allow(non_snake_case)]
 pub unsafe fn forg_prep_xnext_fallback(L: *mut lua_State, ra: *mut TValue, pc: i32) {
     if !ttisfunction!(ra as *const TValue) {
-        let cl = clvalue!((*(*L).ci).func as *const TValue);
-        let cl_l = &(*cl).inner.l;
-        (*(*L).ci).savedpc = cl_l.p.as_ref().unwrap().code.add(pc as usize);
+        // C++: CodeGenUtils.cpp:190-198 `L->ci->savedpc = L->ci->p->code + pc`.
+        // Read the frame's cached proto instead of re-deriving it from
+        // `clvalue(ci->func)`: the two agree for ordinary Lua frames, but
+        // `ci->func` is not guaranteed to be a closure on every frame shape,
+        // and `clvalue` on a non-closure is an unchecked reinterpret.
+        let p = (*(*L).ci).p;
+        if !p.is_null() {
+            (*(*L).ci).savedpc = (*p).code.add(pc as usize);
+        }
 
         luaG_typeerror!(L, ra as *const TValue, ITERATE_OVER);
     }

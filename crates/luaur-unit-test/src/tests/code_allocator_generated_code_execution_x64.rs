@@ -42,9 +42,6 @@ fn code_allocator_generated_code_execution_x64() {
         use luaur_code_gen::records::assembly_builder_x_64::AssemblyBuilderX64;
         use luaur_code_gen::records::code_allocator::CodeAllocator;
         use luaur_code_gen::records::register_x_64::RegisterX64 as R;
-        use luaur_common::FFlag;
-
-        let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
 
         if !is_supported() {
             return;

@@ -67,7 +67,7 @@ pub unsafe fn lua_l_openlibs(l: *mut lua_State) {
             func: Some(luaopen_vector),
         },
         LuaLReg {
-            name: c"int64".as_ptr(),
+            name: c"integer".as_ptr(),
             func: Some(luaopen_integer),
         },
         LuaLReg {

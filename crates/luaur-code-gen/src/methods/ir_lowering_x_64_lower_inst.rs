@@ -62,8 +62,10 @@ const kTKeyTagMask: i32 = (1 << kTKeyTagBits) - 1;
 const kStackOffsetToLocals: i32 = 48;
 const kInvalidInstIdx: u32 = IrLoweringX64::kInvalidInstIdx;
 const INT_MAX: i32 = i32::MAX;
-const kTStringLenOffset: i32 = 36;
-const kBufferLenOffset: i32 = 12;
+// offsetof(TString, len) -- derived, not hardcoded (see TString::offset_of_len).
+const kTStringLenOffset: i32 = luaur_vm::records::t_string::offset_of_len as i32;
+// offsetof(LuauBuffer, len) -- derived, not hardcoded (see LuauBuffer::offset_of_len).
+const kBufferLenOffset: i32 = luaur_vm::records::luau_buffer::offset_of_len as i32;
 const kClosureLUprefsOffset: i32 =
     (core::mem::offset_of!(Closure, inner) + core::mem::offset_of!(LClosure, uprefs)) as i32;
 const kClosureLPoffset: i32 =
@@ -1361,12 +1363,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
 
@@ -1438,13 +1438,11 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRdx.take(RegisterX64::rdx);
                         let mut tempB = ScopedRegX64 {
                             owner: &mut self.regs,
@@ -1503,12 +1501,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
 
@@ -1543,12 +1539,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
                         let mut tempB = ScopedRegX64 {
@@ -1622,12 +1616,10 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         divRdx.take(RegisterX64::rdx);
 
@@ -1680,7 +1672,13 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        optBTmp.alloc(SizeX64::dword);
+                        // No alloc here: upstream (IrLoweringX64.cpp:806-817)
+                        // declares `ScopedRegX64 optBTmp{regs}` and allocates it
+                        // only inside the Constant branch below, as xmmword. A
+                        // stray `alloc(SizeX64::dword)` used to sit on this
+                        // line, so that alloc() tripped
+                        // CODEGEN_ASSERT(reg == noreg) in ScopedRegX64::alloc --
+                        // and it had the wrong size for a double anyway.
                         let mut bReg = RegisterX64::noreg;
 
                         if (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Constant {
@@ -1851,13 +1849,11 @@ impl IrLoweringX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRax.alloc(SizeX64::dword);
                         divRax.take(RegisterX64::rax);
                         let mut divRdx = ScopedRegX64 {
                             owner: &mut self.regs,
                             reg: RegisterX64::noreg,
                         };
-                        divRdx.alloc(SizeX64::dword);
                         divRdx.take(RegisterX64::rdx);
                         let mut tempB = ScopedRegX64 {
                             owner: &mut self.regs,

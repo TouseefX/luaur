@@ -32,9 +32,6 @@ fn code_allocator_code_allocation_callbacks() {
     use crate::records::allocation_data::AllocationData;
     use crate::type_aliases::scoped_fast_flag::ScopedFastFlag;
     use luaur_code_gen::records::code_allocator::CodeAllocator;
-    use luaur_common::FFlag;
-
-    let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
 
     let block_size = 1024 * 1024;
     let max_total_size = 1024 * 1024;

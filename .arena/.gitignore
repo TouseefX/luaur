@@ -1,0 +1,12 @@
+# Sandbox-only build scaffolding.
+#
+# setup.sh / build.sh / suite.sh / make-dist.sh / vendor.py are the durable
+# part: they reconstruct the Rust toolchain and vendored crates that this
+# sandbox cannot fetch from the network. dist/ holds ~215 MB of archives and
+# is deliberately not committed; regenerate it with make-dist.sh.
+*
+!*.sh
+!*.py
+!README.md
+!dist/.gitkeep
+dist/

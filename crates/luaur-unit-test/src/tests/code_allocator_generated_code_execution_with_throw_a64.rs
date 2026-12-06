@@ -61,9 +61,6 @@ fn code_allocator_generated_code_execution_with_throw_a64() {
         use luaur_code_gen::records::unwind_builder::UnwindBuilder;
         use luaur_code_gen::records::unwind_builder_dwarf_2::UnwindBuilderDwarf2;
         use luaur_code_gen::type_aliases::mem::mem;
-        use luaur_common::FFlag;
-
-        let _free_blocks = ScopedFastFlag::new(&FFlag::LuauCodegenFreeBlocks, true);
 
         if !is_unwind_supported() {
             return;

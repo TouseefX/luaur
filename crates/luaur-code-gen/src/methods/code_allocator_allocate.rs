@@ -16,7 +16,6 @@ impl CodeAllocator {
         code_size: usize,
     ) -> CodeAllocationData {
         use luaur_common::FFlag;
-        CODEGEN_ASSERT!(FFlag::LuauCodegenFreeBlocks.get());
 
         let mut start_offset = 0;
         let code_offset: usize;

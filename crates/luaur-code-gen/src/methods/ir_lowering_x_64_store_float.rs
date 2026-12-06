@@ -21,39 +21,13 @@ impl IrLoweringX64 {
                 let float_val = self.double_op(src) as f32;
                 let tmp_reg = tmp.reg;
                 let imm = (*self.build).f32(float_val);
-                (*self.build).place_avx_c_char_operand_x_64_operand_x_64_u8_u8_bool_u8_u8(
-                    c"vmovss".as_ptr(),
-                    OperandX64::reg(tmp_reg),
-                    imm,
-                    0x10,
-                    0x11,
-                    false,
-                    0b0000,
-                    0b0010,
-                );
-                (*self.build).place_avx_c_char_operand_x_64_operand_x_64_u8_u8_bool_u8_u8(
-                    c"vmovss".as_ptr(),
-                    dst,
-                    OperandX64::reg(tmp_reg),
-                    0x10,
-                    0x11,
-                    false,
-                    0b0000,
-                    0b0010,
-                );
+                (*self.build).vmovss_operand_x_64_operand_x_64(OperandX64::reg(tmp_reg), imm);
+                (*self.build).vmovss_operand_x_64_operand_x_64(dst, OperandX64::reg(tmp_reg));
             } else if src.kind() == IrOpKind::Inst {
                 let inst = (*self.function).inst_op(src);
                 CODEGEN_ASSERT!(get_cmd_value_kind(inst.cmd) == IrValueKind::Float);
-                (*self.build).place_avx_c_char_operand_x_64_operand_x_64_u8_u8_bool_u8_u8(
-                    c"vmovss".as_ptr(),
-                    dst,
-                    OperandX64::reg(self.reg_op(src)),
-                    0x10,
-                    0x11,
-                    false,
-                    0b0000,
-                    0b0010,
-                );
+                (*self.build)
+                    .vmovss_operand_x_64_operand_x_64(dst, OperandX64::reg(self.reg_op(src)));
             } else {
                 CODEGEN_ASSERT!(false, "Unsupported instruction form");
             }

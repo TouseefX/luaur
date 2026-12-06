@@ -57,8 +57,8 @@ const INT_MAX: i32 = i32::MAX;
 const kTValueSizeLog2: i32 = 4;
 const kLuaNodeSizeLog2: i32 = 5;
 const kOffsetOfInstructionC: i32 = 3;
-const K_TSTRING_LEN_OFFSET: i32 = 36;
-const K_BUFFER_LEN_OFFSET: i32 = 16;
+const K_TSTRING_LEN_OFFSET: i32 = luaur_vm::records::t_string::offset_of_len as i32;
+const K_BUFFER_LEN_OFFSET: i32 = luaur_vm::records::luau_buffer::offset_of_len as i32;
 const kOffsetOfTKeyTagNext: i32 = 12;
 const kTKeyTagBits: i32 = 4;
 const kTKeyTagMask: i32 = (1 << kTKeyTagBits) - 1;
@@ -5301,7 +5301,8 @@ impl IrLoweringA64 {
                         (*self.build).asr(inst.reg_a64, source, amount);
                         (*self.build).b(&mut done);
 
-                        // left shift by -amount (((*self.build).set_label_label(&mut negative)) as u32);
+                        // left shift by -amount (unsigned)
+                        (*self.build).set_label_label(&mut negative);
                         (*self.build).neg(temp, amount);
                         (*self.build).lsl(inst.reg_a64, source, temp);
                         (*self.build).b(&mut done);

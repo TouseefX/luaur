@@ -13,6 +13,10 @@ fn conformance_classes() {
         ScopedFastFlag::new(&FFlag::DebugLuauUserDefinedClasses, true);
     let _debug_luau_user_defined_classes_runtime =
         ScopedFastFlag::new(&FFlag::DebugLuauUserDefinedClassesRuntime, true);
+    let _luau_emit_call_feedback = ScopedFastFlag::new(&FFlag::LuauEmitCallFeedback, true);
+    // `LuauBytecodeCostModel` is not ported: nothing in the port's Bytecode
+    // crate reads it, so setting it would test nothing. It is the one flag of
+    // upstream's four that this test cannot mirror. See docs/OPEN_BUGS.md §1c.
 
     runConformance(
         c"classes.luau".as_ptr(),

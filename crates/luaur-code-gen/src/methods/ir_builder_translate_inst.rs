@@ -86,12 +86,12 @@ impl IrBuilder {
                     let interrupt_pc = self.const_uint(i as u32);
                     self.inst_ir_cmd_ir_op(IrCmd::INTERRUPT, interrupt_pc);
 
-                    let savedpc = if FFlag::LuauCallFeedback.get() {
-                        i + get_op_length(op)
-                    } else {
-                        i + 1
-                    };
-                    let savedpc = self.const_uint(savedpc as u32);
+                    // IrBuilder.cpp:347 has no flag here: savedpc is always
+                    // `i + getOpLength(op)`, which blurs CALL and CALLFB to
+                    // the same value only because CALL is length 1 and CALLFB
+                    // is length 2. The port used to pick `i + 1` under
+                    // `LuauCallFeedback`, a flag that does not exist in 0.746.
+                    let savedpc = self.const_uint((i + get_op_length(op)) as u32);
                     self.inst_ir_cmd_ir_op(IrCmd::SET_SAVEDPC, savedpc);
 
                     let ra = self.vm_reg(LUAU_INSN_A(*pc) as u8);
@@ -331,7 +331,13 @@ impl IrBuilder {
                 LuauOpcode::LOP_CAPTURE => translate_inst_capture(self, pc, i),
                 LuauOpcode::LOP_NAMECALL | LuauOpcode::LOP_NAMECALLUDATA => {
                     if translate_inst_namecall(self, pc, i) {
-                        if FFlag::LuauCallFeedback.get() {
+                        {
+                            // IrBuilder.cpp:650-660 is unconditional: the skip
+                            // target is computed from whichever of CALL/CALLFB
+                            // actually follows the NAMECALL. The port chose it
+                            // from `FFlag::LuauCallFeedback`, which does not
+                            // exist in 0.746, and fell back to a hardcoded
+                            // `i + 3` otherwise.
                             let namecall = get_op_length(LuauOpcode::LOP_NAMECALL);
                             let call_op =
                                 LuauOpcode::from(LUAU_INSN_OP(*pc.add(namecall as usize)) as u8);
@@ -341,8 +347,6 @@ impl IrBuilder {
                             );
                             let call = get_op_length(call_op);
                             self.cmd_skip_target = i + namecall + call;
-                        } else {
-                            self.cmd_skip_target = i + 3;
                         }
                     }
                 }

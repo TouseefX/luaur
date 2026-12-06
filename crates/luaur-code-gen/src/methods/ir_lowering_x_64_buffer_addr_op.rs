@@ -13,7 +13,7 @@ impl IrLoweringX64 {
     pub fn buffer_addr_op(&mut self, buffer_op: IrOp, index_op: IrOp, tag: u8) -> OperandX64 {
         CODEGEN_ASSERT!(tag == lua_Type::LUA_TUSERDATA as u8 || tag == lua_Type::LUA_TBUFFER as u8);
         let data_offset = if tag == lua_Type::LUA_TBUFFER as u8 {
-            core::mem::size_of::<LuauBuffer>() - core::mem::size_of::<[core::ffi::c_char; 1]>()
+            luaur_vm::records::luau_buffer::offset_of_data
         } else {
             core::mem::offset_of!(Udata, data)
         };

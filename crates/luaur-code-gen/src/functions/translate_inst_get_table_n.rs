@@ -13,7 +13,10 @@ pub fn translate_inst_get_table_n(build: &mut IrBuilder, pc: *const Instruction,
     let insn = unsafe { *pc };
     let ra = LUAU_INSN_A(insn) as u8;
     let rb = LUAU_INSN_B(insn) as u8;
-    let c = LUAU_INSN_C(insn) as u8;
+    // `c` is only 8 bits of the instruction, but the upstream code keeps it as
+    // an `int` and computes `c + 1` on it: `GETTABLEN k` with k = 255 must
+    // produce the index 256, not overflow an u8.
+    let c = LUAU_INSN_C(insn) as u32;
 
     let bc_types = build.function.get_bytecode_types_at(pcpos);
 

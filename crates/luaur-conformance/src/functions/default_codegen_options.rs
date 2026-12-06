@@ -7,6 +7,10 @@ pub fn default_codegen_options() -> CompilationOptions {
         hooks: unsafe { core::mem::zeroed() },
         userdata_types: core::ptr::null(),
         record_counters: false,
+        // C++ Conformance.test.cpp:130-136 `defaultCodegenOptions()`:
+        //     opts.flags = CodeGen_ColdFunctions;
+        //     opts.runtimeFeedback = true;
+        runtime_feedback: true,
         nop_padding: false,
     };
 

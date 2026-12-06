@@ -596,6 +596,7 @@ pub mod compiler_reflection_bytecode;
 pub mod compiler_reflection_enums;
 pub mod compiler_repeat_locals;
 pub mod compiler_return_consecutive;
+pub mod compiler_reuse_local_regs;
 pub mod compiler_shared_closure;
 pub mod compiler_side_effects;
 pub mod compiler_skip_self_assignment;

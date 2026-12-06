@@ -29,7 +29,6 @@ fn ir_lowering_buffer_related_indices_positive_loop_range_base() {
     use std::ffi::CString;
 
     let _vm_exit_sync = ScopedFastFlag::new(&FFlag::LuauCodegenVmExitSync, true);
-    let _call_feedback = ScopedFastFlag::new(&FFlag::LuauCallFeedback, true);
     let _emit_call_feedback = ScopedFastFlag::new(&FFlag::LuauEmitCallFeedback, true);
 
     let mut fixture = LoweringFixture::default();

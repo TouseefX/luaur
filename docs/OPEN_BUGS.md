@@ -1851,3 +1851,72 @@ blank lines when writing the fixture list, and in `.arena/suite.sh` by counting
 non-empty lines for the denominator. A harness that reports a pass *ratio* must
 derive the denominator from names it actually ran, not from the line count of a
 file another program wrote.
+
+## 29. `luauF_table` had no integer entries — integer builtins silently returned garbage
+
+`luauF_table` registered 24 builtins and no `LBF_INTEGER_*` entry at all.
+Every integer builtin therefore dispatched to `luauF_missing`, which returns
+`-1`. Upstream registers the whole block at `lbuiltins.cpp:2746-2782`
+(indices 93..129); the 37 implementations already existed in this port and are
+line-faithful to `lbuiltins.cpp:1830-2430`, including `luauF_integerdiv`'s
+`return -1` for divide-by-zero and `INT64_MIN / -1`. Only the wiring was
+missing.
+
+The symptom was **silent corruption, not an error**:
+
+```lua
+integer.div(-7i, 3i)   --> -7                  (the numerator)
+integer.div(a, b)      --> 140363960488304     (a fresh garbage value per run)
+```
+
+The destination register simply keeps whatever the previous instruction left
+there, because the JIT has already consumed the `CALL` by the time the builtin
+declines to handle it. With `LUAU_CODEGEN_OFF=1` the same script is correct,
+which is why this looked like a `pcall`/error-path bug for so long:
+`integers.luau:139` is `assert(not success)` after a `pcall` of
+`integer.div(integer.minsigned, -1i)`, and "no error was raised" is exactly
+what silent corruption looks like from Lua.
+
+### The off-by-one that made it hard to see
+
+`LuauBuiltinFunction` has an explicit `LBF_NONE = 0`, so `LBF_INTEGER_CREATE`
+is **94**, not 93. Registering the block at 93..129 instead of 94..130 places
+every entry one slot low: `t[93]` is dead and `t[94]` (integercreate) holds
+`integercreate`'s neighbour, so the builtins appear to be "ignored" rather than
+mis-bound. Derive the numbers from the enum; do not count lines.
+
+### Still open: the fallback path after a fastcall declines
+
+Registering the table fixed every non-error case (div, add, mul, idiv, mod,
+band, lshift, countlz, rem, udiv all match the interpreter). The overflow case
+still does not raise:
+
+```lua
+local function f(a,b) return integer.div(a,b) end
+local ok, e = pcall(f, integer.minsigned, -1i)
+-- ok == true, e == a garbage pointer, type integer
+```
+
+and a direct (non-`pcall`) call also returns normally with garbage, so the
+error is not merely being swallowed by `pcall`.
+
+What is known:
+
+- The IR translation is right: `CHECK_DIV_INT64` then `DIV_INT64`
+  (`translate_builtin_int_64_binary.rs`), matching
+  `IrTranslateBuiltins.cpp:1599-1604`.
+- Both fastcall *and* the fallback C function should raise. The C function is
+  `luaur_int64_div`, which checks `a == i64::MIN && b == -1` and calls
+  `luaL_error("integer overflow")`.
+- The fallback call itself is emitted correctly: `emit_fallback` matches
+  `EmitCommonX64.cpp:415` argument for argument (L, instruction, base, k), and
+  the pc it passes is the `CALL`'s saved exact pc, so re-execution is legal.
+- Therefore either `callFallback` never reaches `luaur_int64_div`, or it does
+  raise and the raise is lost on the way back out of the fallback block.
+
+Not yet checked: whether the `luauF_table` entry for `LBF_INTEGER_DIV` is
+reached at all in this case (both interpretations begin with a successful
+fastcall — one raising, one returning `-1`). Instrumenting the fastcall entry
+is the next step; a `-1` reaching `CHECK_FASTCALL_RES`'s branch and then
+producing no error would localise the defect to the fallback block, which is
+not covered by any passing fixture today.

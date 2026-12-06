@@ -81,19 +81,35 @@ install_toolchain_from_npm() {
         tar xzf "$out" -C "$d" || die "extract failed: $out"
     done
 
-    # rustc: package/{bin,lib,libexec}/ -> /tmp/tc/
+    # The three packages do NOT share a layout (checked against the real
+    # tarballs, not assumed):
+    #   rustc:  package/rustc/{bin,lib,libexec,share}   -- one extra dir level
+    #   cargo:  package/cargo/bin/cargo                 -- a bare executable
+    #   std:    package/rust-std-<target>/lib/rustlib/  -- only rlibs
+    local rustc_root
+    rustc_root=$(find /tmp/rt/rustc -type f -name rustc -perm -u+x 2>/dev/null | head -1)
+    [ -n "$rustc_root" ] || die "rustc binary not found in the npm package"
+    rustc_root=$(dirname "$(dirname "$rustc_root")")   # .../rustc  -> its parent
+
     rm -rf "$TC" && mkdir -p "$TC"
-    cp -a /tmp/rt/rustc/package/. "$TC"/
-    # cargo ships its binary nested under cargo/bin/
+    cp -a "$rustc_root"/. "$TC"/
+
+    # cargo ships as a single binary, nested under package/cargo/bin/.
+    mkdir -p "$TC/bin"
     local cargo_bin
-    cargo_bin=$(find /tmp/rt/cargo -type f -name cargo -perm -u+x | head -1)
+    cargo_bin=$(find /tmp/rt/cargo -type f -name cargo -perm -u+x 2>/dev/null | head -1)
     [ -n "$cargo_bin" ] || die "cargo binary not found in the npm package"
     install -m755 "$cargo_bin" "$TC/bin/cargo"
+
     # rust-std supplies the target rlibs (libcore, libstd, ...) the sysroot
-    # needs; without them every compile fails looking for libcore.
-    if [ -d /tmp/rt/std/package/lib ]; then
-        cp -a /tmp/rt/std/package/lib/. "$TC/lib"/
-    fi
+    # needs; without them every compile fails looking for libcore. Its `lib/`
+    # holds only `rustlib/`, which merges into the rustc lib tree.
+    local std_lib
+    std_lib=$(find /tmp/rt/std -type d -name lib -path '*rust-std*' 2>/dev/null | head -1)
+    [ -n "$std_lib" ] || die "rust-std lib directory not found in the npm package"
+    mkdir -p "$TC/lib"
+    cp -a "$std_lib"/. "$TC/lib"/
+
     [ -x "$TC/bin/rustc" ] || die "rustc missing after extraction"
 }
 
@@ -153,6 +169,11 @@ TOML
 # This edit must never be committed: the file is marked skip-worktree so it
 # cannot be staged by accident.
 cd "$REPO" || die "cannot cd $REPO"
+# Restore the lockfile before touching it. Cargo rewrites Cargo.lock whenever it
+# resolves against the vendor tree, dropping the packages it thinks are unused;
+# a reset also clears the skip-worktree bit. Both are silent, so this has to
+# happen unconditionally.
+git checkout -- Cargo.lock 2>/dev/null || true
 git update-index --skip-worktree Cargo.lock 2>/dev/null || true
 python3 - <<'PY'
 import re

@@ -1978,9 +1978,11 @@ Fixed by adding `luau_codegen_compile_with_options` (mirroring the C++
 the JIT goes 51/56 → 52/56. `basic` and `literals` change failure mode (see
 §31) because their top-level chunk is now genuinely native for the first time.
 
-## 31. Native top-level chunk leaves a stale TValue above `L->top`, corrupting GC
+## 31. `FORGPREP_INEXT` / `FORGPREP_NEXT` wrote the iterator tag as a string
 
-**Symptom.** `basic` and `literals` abort in a debug build with
+**Status: FIXED.** Codegen conformance 52/56 -> 54/56 (`basic` and `literals`).
+
+**Symptom.** `basic` and `literals` aborted in a debug build with
 
 ```
 thread 'basic' panicked at crates/luaur-vm/src/functions/traversestack.rs:20:9:
@@ -1988,117 +1990,169 @@ misaligned pointer dereference: address must be a multiple of 0x8 but is 0x3
 thread caused non-unwinding panic. aborting.
 ```
 
-(`0x2` or `0x3` in the payload across runs — both are `lua_Type` tag values,
-which is the tell: a TValue's payload word is holding a *tag*.)
+The address was sometimes `0x2` and sometimes `0x3`, it only reproduced under
+the JIT (`LUAU_CODEGEN_OFF=1` never failed), and it depended on GC timing
+rather than on any particular statement.
 
-**It is JIT-only and it is new, not a regression in codegen correctness.**
-`LUAU_CODEGEN_OFF=1` runs the same fixture prefix cleanly. It appears only
-after §30b made the top-level chunk native; before that the chunk never ran
-natively and the bug could not be reached.
+**Root cause.** Two of the port's instruction translators built a
+`setpvalue(ra + 2, nullptr, LU_TAG_ITERATOR)` sequence in which every field
+was right except the tag:
 
-**Localised evidence** (instrumented `traversestack`, prefix of
-`basic.luau`):
+| port file | port wrote | upstream writes |
+| --- | --- | --- |
+| `translate_inst_for_g_prep_inext.rs` | `const_tag(LUA_TSTRING)` | `constTag(LUA_TLIGHTUSERDATA)` — `IrTranslation.cpp:1743` |
+| `translate_inst_for_g_prep_next.rs` | `const_tag(6)` (bare literal) | `constTag(LUA_TLIGHTUSERDATA)` — `IrTranslation.cpp:1709` |
+
+`LUA_TSTRING == 6` and `LUA_TLIGHTUSERDATA == 2`, so the numeric literal `6`
+happened to be a *valid but wrong* tag rather than an obviously bogus one.
+Both sites therefore left the iterator's control slot holding a **null
+pointer tagged collectable**, i.e. a `TValue` that `traversestack` would
+happily mark as a GC object.
+
+`setpvalue` in `lvmexecute.cpp:2840` is where the fast path's intent is
+visible: the iterator value is a *light userdata* carrying `LU_TAG_ITERATOR`
+in `extra`, precisely so that it is not traced.
+
+**Why it presented as a GC bug.** Because the slot is a live register of the
+loop's proto, it sits below `ci->top` and is scanned by `traversestack` as
+long as the frame is on the stack. Marking it dereferences the null payload
+through `iswhite` and the debug allocator's alignment check traps. Which
+*allocator* address gets reported depends on what the slot held before the
+loop ran, which is why the same fixture crashed at `0x2` on one run and
+`0x3` on another.
+
+**How this was found.** The decisive step was instrumenting `traversestack`
+to print the owning frame rather than the raw slot:
 
 ```
-[stack] thread=0x...4930 slots=16 isactive=true gcstate=3   # GCSatomic
-[stack]   [11] tt=7 payload=0x7f31900140a0                  # table  (live)
-[stack]   [12] tt=6 payload=0x2                             # <-- corrupt
-[stack]   [13] tt=3 payload=0x4000000000000000
-[stack]   [14] tt=3 payload=0x4000000000000000
-[stack]   [15] tt=3 payload=0x4008000000000000              # top-1
+[bad] chain=[anon:1[2..14) anon:265[9..16) ]
+[bad] slot=12 tt=6 payload=0x2 owner=<anon>:1 base=2 rel=10
+       curproto=<anon>:265 curpc=4 ltop=16 lobase=9
 ```
 
-Slot 12 is inside the live range (`L->top - L->stack == 16`) and holds
-`tt = LUA_TSTRING` with a payload of `0x2`. Backtrace:
-`luaC_step → atomic (lgc.cpp:417 analogue) → propagateall → propagatemark
-(LUA_TTHREAD case) → traversestack`.
+Reading it carefully is what broke the case open: the corrupt slot is
+`ci->base + 3` of the *second* frame (`base = 9`), yet the slow-path
+attribution named the first frame. Mapping `base + 3` back to bytecode R3 of
+the `anon:265` proto pointed straight at the `FORGPREP_XNEXT` fast path, and
+the IR dump for that proto then showed the smoking gun:
 
-**What is ruled out** (each checked against upstream, not assumed):
+```
+STORE_TAG R1, tnil
+STORE_POINTER R3, 0i
+STORE_EXTRA R3, 128i          ; LU_TAG_ITERATOR -- correct
+STORE_TAG R3, tstring         ; WRONG: must be tludata/LUA_TLIGHTUSERDATA
+```
 
-- `traversestack` itself walks to `l->top` upstream too (`lgc.cpp:465`).
-- `propagatemark`'s `LUA_TTHREAD` case is argument-for-argument identical to
-  `lgc.cpp:578-603`, including `clearstack` and `shrinkstackprotected`.
-- `atomic` matches `lgc.cpp:1028` for the parts the port implements.
-- `setobj`/`setobj2s` is a genuine 16-byte `*o1 = *o2`
-  (`lobject.h:232`, `setobj2s setobj`), so the call TM paths that set
-  `L->top = top + 3` do write all three slots.
-- `emit_return_emit_common_x_64` matches `EmitCommonX64.cpp:465-481`
-  line-for-line, including the `nresults < 0 → res = cip->top` branch and
-  `L->top = res` immediately after.
+**Ruled out along the way** (recorded so they are not re-investigated):
 
-**Leading hypothesis.** The corrupt slot is one that the interpreter would
-have overwritten but native code does not: it needs to be cleared (written
-`LUA_TNIL`) rather than left holding a dead value, because GC scans to `top`.
-`clearstack` only runs for inactive threads or in `GCSatomic`, and the value
-survives into the same cycle's atomic phase. The next step is to log the
-`STORE_TAG`/`STORE_INT64`-style writes and the `VmExit`/`emit_return` paths
-around slot 12 to find which interpreter store is missing natively.
+- *Uninitialised stack slots.* `stack_init.rs:14-35` does have the
+  `setnilvalue` erase loop and `lua_d_reallocstack.rs:66-70` does nil the
+  grown segment, both faithful to `lstate.cpp:38-40` and `ldo.cpp:208-209`.
+  Poisoning the whole stack with `tt = 0` changed nothing, which is exactly
+  what a live (rather than stale) write looks like.
+- *A `last = 8` anomaly in `luaV_concat`.* Retracted: the value was an
+  artifact of reading the trace, not a real miscompile.
+- *The optimizer.* Gating off dead-store elimination and constant propagation
+  left the crash bit-for-bit identical.
+- *`forg_prep_xnext_fallback`, `FORGLOOP_FALLBACK`, `emit_inst_set_list`,
+  `emit_inst_call`, and the `IR` translation of the fallback.* All were
+  checked line against line with `CodeGenUtils.cpp:190-198`,
+  `IrLoweringX64.cpp:2822-2848`, and `EmitInstructionX64.cpp:22-170,255-360`
+  and all match. The fallback is not even taken for this fixture.
 
-**Bisect note (methodology warning).** Truncating `basic.luau` to a prefix and
-appending `return('OK')` is *not* a reliable bisect here: prefixes 265 and 270
-fail while 300 passes, because the trigger depends on how much accumulated
-state precedes the chunk. Several of the constructs at 255-265 run clean in
-isolation. Treat prefix bisects as hints only.
+**Method note.** Line-level bisection by skipping individual source lines was
+actively misleading here — it produced a single "magic" line (264) and a
+theory to go with it. What actually worked was asking *which frame owns the
+corrupt slot* and *which register is it*, then reading that proto's IR.
 
-### 31a. Second investigation round — what §31 rules out, and what is still open
+---
 
-A full second pass over this bug verified the following **against upstream, by
-reading both sides**, and each is faithful. Do not re-audit these:
+## 32. `pcall` and `coverage` were failing on harness inputs, not on the VM
 
-- `luaV_concat` (`lvmutils.cpp:463-525`): the `for (n = 1; n < total && tostring(top - n - 1); n++)`
-  length loop, the `for (i = n; i > 0; i--)` copy loop, the `setsvalue(L, top - n, …)`
-  result store, and the `total -= n - 1; last -= n - 1; while (total > 1)` tail.
-  There is genuinely **no** `L->top` write in either version — I initially
-  suspected a missing one and confirmed by reading the whole function that
-  upstream has none.
-- `translateInstConcat` (`IrTranslation.cpp:2289-2302`) and its lowering
-  (`IrLoweringX64.cpp:2282-2292`), including `emitUpdateBase`.
-- `emitUpdateBase` (`EmitCommonX64.cpp:365-368`), `emitReturn`
-  (`EmitCommonX64.cpp:465-481`), `STORE_SPLIT_TVALUE` lowering
-  (`IrLoweringX64.cpp:332-366`).
-- `markroot` (`lgc.cpp:945-978`), `atomic` (`lgc.cpp:1028-1100`),
-  `propagatemark`'s `LUA_TTHREAD` case (`lgc.cpp:578-603`), `clearstack`
-  (`lgc.cpp:503-508`), `traversestack` (`lgc.cpp:455-466`), `setobj`/`setobj2s`
-  (`lobject.h:232-268`), and `vm_protect` (`lvmexecute.cpp`).
-- `tryReplaceTagWithFullStore`: the port omits upstream's
-  `regInfo.tagSourceInstIdx`, but that field is only consumed under
-  `FFlag::LuauCodegenDseTrackTagInvalidation`, which defaults to **false**
-  (`LUAU_FASTFLAGVARIABLE` with no value → false). The port's unconditional
-  `knownTag = tag` therefore matches upstream's off-branch. Not a bug.
+**Status: FIXED.** Codegen conformance 54/56 -> **56/56**. Interpreter 293/293.
 
-**New divergence found (not yet shown to be causal).** The port does not
-implement `FFlag::LuauCompileConcatTargetTop`
-(`Compiler.cpp:2536`, `4988); it hardcodes `compileExprTemp`
-(the flag's false branch) at both CONCAT emission sites
-(`compiler_compile_expr_binary.rs:123-135`,
-`compiler_compile_stat_compound_assign.rs:67-81`). That is correct for 0.746
-because the flag defaults to false, but it is a real gap: the flag cannot be
-enabled, and it should be ported before anyone tries.
+Both remaining failures turned out to be the conformance *driver* handing the
+fixture less than upstream does. `runConformance` accepts an optional
+`lua_State` and an optional `LuaCompileOptions`; the codegen suite passed
+`null` for the first and one shared default for the second, for every
+fixture. Upstream builds these two `TEST_CASE`s differently.
 
-**Hardening applied while on this path.** `luau_reg_value_int` used a hardcoded
-stride `ri * 16` where upstream computes `ri * sizeof(TValue) + offsetof(TValue, value)`
-(`EmitCommonX64.h:120`). `sizeof(TValue)` is verified 16 with `value` at offset 0
-(align 8, `tt` at 12), so the arithmetic was right and this changed no output —
-but it was the same shape of bug as §30a, so it now derives both numbers. This
-is not the §31 cause.
+### 32a. `pcall` — the OOM fixture had no allocation limit
 
-**Observation that constrains the search.** In the failing prefix, the corrupt
-slot is `frame.top - 1` for the crashing frame, and the value has
-`tt = LUA_TSTRING` with payload `0x2` — i.e. the payload word holds a *tag*
-(`LUA_TLIGHTUSERDATA`). A well-formed Luau TValue always has
-`(payload & 7) == 0` precisely because the tag occupies the low bits of that
-word when misread. A store that writes `tt = LUA_TSTRING` and leaves a tag in
-the payload can only come from a **32-bit** store into the payload word (e.g.
-writing `last` or `nresults`), or from a split store whose value half never
-landed. Grepping the x64 lowering for any `SizeX64::dword` store against
-`offset_of!(TValue, value)` (rather than `value_int` or `tt`) is the next thing
-to do — that is the shape of bug that produces exactly this bit pattern, and it
-would be invisible on the interpreter path.
+`tests/Conformance.test.cpp:1428-1431` calls
 
-**Why prefix-bisecting misleads here.** Deleting *any* of lines 240-265 makes
-the crash disappear, and adding `-- pad` comment lines also makes it disappear,
-while the same statements pass in isolation. The trigger is a GC-timing
-threshold, not a construct: `L->top == ci->top` when the atomic phase runs, so
-`clearstack` does not cover the frame's own slots and `traversestack` scans one
-slot that a preceding native frame left stale. Chasing the smallest reproducer
-by line count is not going to work.
+```cpp
+runConformance("pcall.luau", <setup>, nullptr,
+               lua_newstate(limitedRealloc, nullptr));
+```
+
+`limitedRealloc` (`tests/Conformance.test.cpp:527-545`) returns null for any
+single request larger than 8 MB. That is the entire mechanism behind the
+fixture's OOM assertions: `table.create(1e6)` asks for 16 MB, the allocator
+refuses, `luaM_realloc_` raises `LUA_ERRMEM` (`lmem.cpp:1015-1017`), and
+`pcall` reports `"not enough memory"`.
+
+With the default allocator the request simply succeeds, so
+`pcall(function() table.create(1e6) end)` returned `{true}` and
+`pcall.luau:173` failed:
+
+```
+pcall.luau:6: assertion failed!
+stacktrace:
+[C] function assert
+pcall.luau:6 function checkresults
+pcall.luau:172
+```
+
+Note the reported line (`172`) is the *comment* above the failing call —
+`checkresults` is shared by every assertion in the file, so the failing
+assertion identifies the callee, not the call site. Instrumenting
+`checkresults` to print `debug.info(2, "l")` plus both counts is what
+localised it.
+
+**Fix.** `state_for(name)` in `crates/luaur-conformance/tests/
+conformance_codegen_suite.rs` returns `lua_newstate(limited_realloc, null)`
+for `pcall` and null otherwise. The port already had an exact port of
+`limitedRealloc` at `crates/luaur-conformance/src/functions/limited_realloc.rs`
+(the interpreter suite's `conformance_p_call` uses it); only the codegen
+suite was not wired to it.
+
+### 32b. `coverage` — no `LOP_COVERAGE` instructions were ever emitted
+
+`tests/Conformance.test.cpp:3605-3609`:
+
+```cpp
+lua_CompileOptions copts = defaultOptions();
+copts.optimizationLevel = 1; // disable inlining to get fixed expected hit results
+copts.coverageLevel = 2;
+```
+
+`coverageLevel` is what makes the compiler insert `LOP_COVERAGE`
+instructions. `lua_getcoverage` (`VM/src/ldebug.cpp:570-594`) scans
+`p->code` for exactly those opcodes and reports each one's `E` field as the
+hit count; with none present it calls the callback with a buffer of `-1`s,
+the callback (`conformance_coverage_callback`) drops every `-1`, and the
+resulting table has only `name` / `linedefined` / `depth`.
+
+That is precisely what the port produced:
+
+```
+COV [depth=0 linedefined=1 name=foo ]      -- expected: 5=1 6=1 7=1
+```
+
+so `validate(c[1], {5, 6, 7}, {})` hit its first `hits` entry and reported
+`expected line 5 to be hit` at `coverage.luau:54`.
+
+**Fix.** a `coverage` arm in `options_for` setting `optimization_level = 1`
+and `coverage_level = 2`, mirroring the two lines upstream.
+
+The interpreter path was never affected because
+`conformance_coverage.rs` already set `coverage_level: 2` on its own options
+struct — the divergence was only in the newer codegen suite.
+
+### Method note
+
+Both of these had been carried as "JIT bugs" because they sit in the codegen
+suite. Checking them with `LUAU_CODEGEN_OFF=1` first showed they failed
+*identically* without the JIT, which reframed them as harness bugs and saved
+another round of VM archaeology.

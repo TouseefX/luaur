@@ -18,6 +18,7 @@ pub fn compile_lua_state_i32_i32_compilation_stats(
         hooks: HostIrHooks::default(),
         userdata_types: core::ptr::null(),
         record_counters: false,
+        runtime_feedback: false,
         nop_padding: false,
     };
 

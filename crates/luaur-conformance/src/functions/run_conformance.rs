@@ -10,7 +10,7 @@ use crate::functions::lua_silence::lua_silence;
 use crate::type_aliases::state_ref::StateRef;
 use luaur_code_gen::enums::target::Target;
 use luaur_code_gen::functions::get_assembly::get_assembly;
-use luaur_code_gen::functions::luau_codegen_compile::luau_codegen_compile;
+use luaur_code_gen::functions::luau_codegen_compile::luau_codegen_compile_with_options;
 use luaur_code_gen::functions::luau_codegen_create::luau_codegen_create;
 use luaur_code_gen::functions::luau_codegen_supported::luau_codegen_supported;
 use luaur_code_gen::records::assembly_options::AssemblyOptions;
@@ -187,7 +187,15 @@ pub fn runConformance(
         };
 
         if load_result == 0 && CODEGEN && !skip_codegen && luau_codegen_supported() != 0 {
-            luau_codegen_compile(L, -1);
+            // C++ Conformance.test.cpp:398-400 calls
+            // `CodeGen::compile(L, -1, nativeOpts)` where nativeOpts came from
+            // `defaultCodegenOptions()` (flags = CodeGen_ColdFunctions).
+            // Calling the bare `luau_codegen_compile(L, -1)` instead silently
+            // drops that flag, so `gatherFunctions` never marks a top-level
+            // chunk as compilable (LPF_NATIVE_COLD) and the main chunk stays
+            // interpreted -- which `assert(is_native_if_supported())` then
+            // catches. Pass the options through.
+            let _ = luau_codegen_compile_with_options(L, -1, &native_opts);
         }
 
         if load_result == 0 && luau_codegen_supported() != 0 {

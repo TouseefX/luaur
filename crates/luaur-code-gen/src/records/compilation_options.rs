@@ -11,6 +11,11 @@ pub struct CompilationOptions {
 
     pub record_counters: bool,
 
+    /// Compile with runtime counters which will guide further recompilation
+    /// of native code.
+    /// C++: CodeGenOptions.h:136 `bool runtimeFeedback = false;`
+    pub runtime_feedback: bool,
+
     /// When true, random NOP sleds are inserted between blocks to
     /// make intra-function gadget offsets unpredictable.
     pub nop_padding: bool,
@@ -25,6 +30,7 @@ impl Default for CompilationOptions {
                 hooks: hooks.assume_init(),
                 userdata_types: core::ptr::null(),
                 record_counters: false,
+                runtime_feedback: false,
                 nop_padding: false,
             }
         }

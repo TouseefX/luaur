@@ -14,3 +14,25 @@ pub fn luau_codegen_compile(L: *mut lua_State, idx: c_int) {
         );
     }
 }
+
+/// Compile with explicit options.
+///
+/// C++: `CodeGen::compile(L, idx, options)` — the plain `luau_codegen_compile`
+/// entry is the "no options" wrapper (lcodegen.cpp:18) and always uses
+/// `CompilationOptions()`; callers that need `CodeGen_ColdFunctions` (as the
+/// conformance harness does) must come through here instead.
+pub fn luau_codegen_compile_with_options(
+    L: *mut lua_State,
+    idx: c_int,
+    options: &CompilationOptions,
+) -> crate::records::compilation_result::CompilationResult {
+    unsafe {
+        compile_internal(
+            &None,
+            L,
+            idx,
+            options,
+            core::ptr::null_mut(),
+        )
+    }
+}

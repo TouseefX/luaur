@@ -228,6 +228,15 @@ fn run_fixture(name: &str, codegen: bool) {
 
     let _flags = apply_flags(name);
 
+    // `LUAU_VERBOSE=1` un-silences `print` in the fixture. The conformance
+    // harness replaces print with a no-op unless VERBOSE is set, which makes
+    // a failing fixture impossible to observe step by step.
+    if std::env::var_os("LUAU_VERBOSE").is_some() {
+        unsafe {
+            luaur_conformance::functions::run_conformance::VERBOSE = true;
+        }
+    }
+
     let dir = source_dir();
     std::env::set_var("LUAU_CONFORMANCE_SOURCE_DIR", &dir);
 

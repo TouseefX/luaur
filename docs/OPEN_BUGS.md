@@ -1920,3 +1920,122 @@ fastcall — one raising, one returning `-1`). Instrumenting the fastcall entry
 is the next step; a `-1` reaching `CHECK_FASTCALL_RES`'s branch and then
 producing no error would localise the defect to the fallback block, which is
 not covered by any passing fixture today.
+
+## 30. Two port bugs behind §29's "still open" note — both now fixed
+
+§29 ended by predicting that the remaining integer failures were either a
+missing fastcall entry or a broken fallback block. Neither prediction was
+right, and the real causes are worth recording because both are the kind of
+bug that hides behind a passing-looking build.
+
+### 30a. `luau_reg_value_int_64` used a hardcoded TValue offset of 8
+
+`luau_reg_value_int_64` built its operand as
+`qword[r14 + ri * sizeof(TValue) + 8]`. luaur's `TValue` is
+
+```
+struct lua_TValue { value: Value @0, extra: [c_int; 1] @8, tt: c_int @12 }   // 16 bytes
+```
+
+so `offsetof(TValue, value.l)` is **0**, which is what upstream computes at
+`EmitCommonX64.h:126` (`qword[rBase + ri * sizeof(TValue) + offsetof(TValue, value.l)]`).
+With 8, every `LOAD_INT64` read the `extra`/`tt` words instead of the integer
+payload, and every `STORE_INT64` wrote over them — so `integer.add(2i, 3i)`
+inside any function returned the integer tag word reinterpreted as a payload
+(`4617315517961601024` = `0x4014000000000000` = the IEEE-754 bits of `5.0` in
+one observed run, tag word in another). Inline `integer.div(-7i, 3i)` looked
+*correct* only because both operands happened to be `VmConst`, which
+`mem_reg_int_64_op` resolves through `luau_constant_value` — the one helper
+that was already right.
+
+Every other `luau_reg_value*`/`luau_constant_*` helper in the crate already
+used `offset_of!(TValue, …)`; this was the lone hardcoded offset. Fixed by
+using `offset_of!`, which also pins the value to the real layout.
+
+### 30b. The conformance harness dropped `CodeGen_ColdFunctions`
+
+`run_conformance` built `native_opts` from `default_codegen_options()` and then
+called the bare `luau_codegen_compile(L, -1)`, which is the
+`CompilationOptions()` wrapper (`lcodegen.cpp:18`) and therefore always uses
+`flags = 0`. Upstream instead calls the *overload*,
+`CodeGen::compile(L, -1, nativeOpts)` (`Conformance.test.cpp:398-400`), and
+`defaultCodegenOptions()` sets `flags = CodeGen_ColdFunctions`
+(`Conformance.test.cpp:130-136`).
+
+With `flags = 0`, `gather_functions_helper` never gathers the top-level chunk:
+the compiler marks a loop-free top-level chunk `LPF_NATIVE_COLD`
+(`Compiler.cpp:625-626`), so `shouldGather` is false for it and the chunk stays
+interpreted. This is what `assert(is_native_if_supported())` was reporting in
+`integers.luau` — and why nested functions reported native while the chunk
+that defined them did not.
+
+Fixed by adding `luau_codegen_compile_with_options` (mirroring the C++
+`CodeGen::compile` overload) and the missing `runtime_feedback` field on
+`CompilationOptions` (`CodeGenOptions.h:136`), which
+`defaultCodegenOptions()` also sets.
+
+**Effect.** `integers` and `integers_regspill` now pass; conformance through
+the JIT goes 51/56 → 52/56. `basic` and `literals` change failure mode (see
+§31) because their top-level chunk is now genuinely native for the first time.
+
+## 31. Native top-level chunk leaves a stale TValue above `L->top`, corrupting GC
+
+**Symptom.** `basic` and `literals` abort in a debug build with
+
+```
+thread 'basic' panicked at crates/luaur-vm/src/functions/traversestack.rs:20:9:
+misaligned pointer dereference: address must be a multiple of 0x8 but is 0x3
+thread caused non-unwinding panic. aborting.
+```
+
+(`0x2` or `0x3` in the payload across runs — both are `lua_Type` tag values,
+which is the tell: a TValue's payload word is holding a *tag*.)
+
+**It is JIT-only and it is new, not a regression in codegen correctness.**
+`LUAU_CODEGEN_OFF=1` runs the same fixture prefix cleanly. It appears only
+after §30b made the top-level chunk native; before that the chunk never ran
+natively and the bug could not be reached.
+
+**Localised evidence** (instrumented `traversestack`, prefix of
+`basic.luau`):
+
+```
+[stack] thread=0x...4930 slots=16 isactive=true gcstate=3   # GCSatomic
+[stack]   [11] tt=7 payload=0x7f31900140a0                  # table  (live)
+[stack]   [12] tt=6 payload=0x2                             # <-- corrupt
+[stack]   [13] tt=3 payload=0x4000000000000000
+[stack]   [14] tt=3 payload=0x4000000000000000
+[stack]   [15] tt=3 payload=0x4008000000000000              # top-1
+```
+
+Slot 12 is inside the live range (`L->top - L->stack == 16`) and holds
+`tt = LUA_TSTRING` with a payload of `0x2`. Backtrace:
+`luaC_step → atomic (lgc.cpp:417 analogue) → propagateall → propagatemark
+(LUA_TTHREAD case) → traversestack`.
+
+**What is ruled out** (each checked against upstream, not assumed):
+
+- `traversestack` itself walks to `l->top` upstream too (`lgc.cpp:465`).
+- `propagatemark`'s `LUA_TTHREAD` case is argument-for-argument identical to
+  `lgc.cpp:578-603`, including `clearstack` and `shrinkstackprotected`.
+- `atomic` matches `lgc.cpp:1028` for the parts the port implements.
+- `setobj`/`setobj2s` is a genuine 16-byte `*o1 = *o2`
+  (`lobject.h:232`, `setobj2s setobj`), so the call TM paths that set
+  `L->top = top + 3` do write all three slots.
+- `emit_return_emit_common_x_64` matches `EmitCommonX64.cpp:465-481`
+  line-for-line, including the `nresults < 0 → res = cip->top` branch and
+  `L->top = res` immediately after.
+
+**Leading hypothesis.** The corrupt slot is one that the interpreter would
+have overwritten but native code does not: it needs to be cleared (written
+`LUA_TNIL`) rather than left holding a dead value, because GC scans to `top`.
+`clearstack` only runs for inactive threads or in `GCSatomic`, and the value
+survives into the same cycle's atomic phase. The next step is to log the
+`STORE_TAG`/`STORE_INT64`-style writes and the `VmExit`/`emit_return` paths
+around slot 12 to find which interpreter store is missing natively.
+
+**Bisect note (methodology warning).** Truncating `basic.luau` to a prefix and
+appending `return('OK')` is *not* a reliable bisect here: prefixes 265 and 270
+fail while 300 passes, because the trigger depends on how much accumulated
+state precedes the chunk. Several of the constructs at 255-265 run clean in
+isolation. Treat prefix bisects as hints only.

@@ -13,7 +13,8 @@ pub fn luau_reg_value_int_64(ri: i32) -> OperandX64 {
     // offsetof(TValue, value.l) == offsetof(TValue, value) == 0.
     // C++: EmitCommonX64.h:126 `offsetof(TValue, value.l)`.
     let tvalue_size = core::mem::size_of::<luaur_vm::type_aliases::t_value::TValue>() as i32;
-    let value_l_offset = core::mem::offset_of!(luaur_vm::type_aliases::t_value::TValue, value) as i32;
+    let value_l_offset =
+        core::mem::offset_of!(luaur_vm::type_aliases::t_value::TValue, value) as i32;
 
     OperandX64::operand_x_64_size_x_64_register_x_64_u8_register_x_64_i32(
         SizeX64::qword,

@@ -26,13 +26,5 @@ pub fn luau_codegen_compile_with_options(
     idx: c_int,
     options: &CompilationOptions,
 ) -> crate::records::compilation_result::CompilationResult {
-    unsafe {
-        compile_internal(
-            &None,
-            L,
-            idx,
-            options,
-            core::ptr::null_mut(),
-        )
-    }
+    unsafe { compile_internal(&None, L, idx, options, core::ptr::null_mut()) }
 }

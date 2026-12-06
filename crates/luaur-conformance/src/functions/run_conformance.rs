@@ -177,20 +177,6 @@ pub fn runConformance(
             options,
             &mut bytecode_size,
         );
-        // Experiment: poison the stack so unwritten slots are identifiable.
-        if std::env::var_os("LUAU_POISON").is_some() {
-            unsafe {
-                let l = &*L;
-                let n = l.stacksize as usize;
-                let mut o = l.stack;
-                let end = l.stack.add(n);
-                while o < end {
-                    (*o).tt = 0;
-                    (*o).value.p = core::ptr::null_mut();
-                    o = o.add(1);
-                }
-            }
-        }
         let load_result = luau_load(L, chunkname.as_ptr(), bytecode, bytecode_size, 0);
         free(bytecode as *mut core::ffi::c_void);
 

@@ -151,6 +151,22 @@ fn apply_flags(name: &str) -> Vec<ScopedFastFlag> {
     guards
 }
 
+/// Fixtures that need a `lua_State` built with a custom allocator.
+///
+/// Mirrors the `StateRef globalState = runConformance(..., lua_newstate(...))`
+/// form upstream uses for these `TEST_CASE`s. Returning a null pointer means
+/// "let `runConformance` create the default state".
+fn state_for(name: &str) -> *mut luaur_vm::records::lua_state::lua_State {
+    use luaur_conformance::functions::limited_realloc::limited_realloc;
+    use luaur_vm::functions::lua_newstate::lua_newstate;
+
+    match name {
+        // `tests/Conformance.test.cpp:1428-1431`
+        "pcall" => unsafe { lua_newstate(Some(limited_realloc), core::ptr::null_mut()) },
+        _ => core::ptr::null_mut(),
+    }
+}
+
 /// Fixtures that need a C setup function registered on the state.
 fn setup_for(
     name: &str,
@@ -255,12 +271,22 @@ fn run_fixture(name: &str, codegen: bool) {
         None => core::ptr::null_mut(),
     };
 
+    // A handful of fixtures build their own `lua_State` upstream rather than
+    // taking the default one, because the test depends on a custom allocator.
+    // `pcall.luau` simulates OOM by asking `table.create(1e6)` to fail, which
+    // only happens when a per-allocation cap is installed
+    // (`tests/Conformance.test.cpp:1428-1431`: `lua_newstate(limitedRealloc,
+    // nullptr)`). Passing null here would hand the fixture the ordinary
+    // allocator, `table.create` would succeed, and the OOM assertions would
+    // silently invert.
+    let initial_lua_state = state_for(name);
+
     unsafe {
         runConformance(
             cname.as_ptr(),
             setup_for(name),
             yield_for(name),
-            core::ptr::null_mut(),
+            initial_lua_state,
             opts_ptr,
             false,
             core::ptr::null_mut(),
@@ -304,6 +330,18 @@ fn options_for(
             let mut c = defaults();
             c.debug_level = 0;
             c.optimization_level = 0;
+            Some(c)
+        }
+        // Coverage: `tests/Conformance.test.cpp:3605-3609` sets
+        // `copts.optimizationLevel = 1` ("disable inlining to get fixed
+        // expected hit results") and `copts.coverageLevel = 2`. Without
+        // coverageLevel the compiler emits no `LOP_COVERAGE` instructions, so
+        // `lua_getcoverage` has nothing to count and every `stats` table comes
+        // back empty.
+        "coverage" => {
+            let mut c = defaults();
+            c.optimization_level = 1;
+            c.coverage_level = 2;
             Some(c)
         }
         _ => None,

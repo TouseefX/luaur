@@ -1,0 +1,30 @@
+-- Luau 0.746 -O2, LuauCompileFastpcall=true. Stress the protected-call
+-- behavior needed by an eventual optimized handler-frame implementation.
+local ok, a, b, c = pcall(function(...) return ... end, 1, nil, 3)
+assert(ok and a == 1 and b == nil and c == 3)
+local failed, message = pcall(nil)
+assert(not failed and message ~= nil)
+local callable = setmetatable({}, { __call = function(_, x) return x + 1 end })
+local called, value = pcall(callable, 41)
+assert(called and value == 42)
+local nested, outerOk, innerOk, result = pcall(function()
+    return pcall(function() return pcall(function() return 42 end) end)
+end)
+assert(nested and outerOk and innerOk and result == 42)
+local co = coroutine.create(function()
+    return xpcall(function()
+        coroutine.yield("pause")
+        error("after yield")
+    end, function(err)
+        return "handled:" .. tostring(err)
+    end)
+end)
+local start, paused = coroutine.resume(co)
+assert(start and paused == "pause")
+local resumed, success, errorText = coroutine.resume(co)
+assert(resumed and not success and string.find(errorText, "handled:", 1, true))
+for i = 1, 500 do
+    local passed, n = pcall(function(x) return x + 1 end, i)
+    assert(passed and n == i + 1)
+end
+return "edges-ok"

@@ -379,7 +379,9 @@ impl IrBuilder {
                         loop_start,
                     );
                 }
-                LuauOpcode::LOP_NEWCLASSMEMBER => {
+                // No native FASTPCALL optimization yet: re-enter the VM at
+                // this instruction, which executes its normal-call fallback.
+                LuauOpcode::LOP_FASTPCALL | LuauOpcode::LOP_NEWCLASSMEMBER => {
                     let exit = self.vm_exit(i as u32);
                     self.inst_ir_cmd_ir_op(IrCmd::JUMP, exit);
                 }

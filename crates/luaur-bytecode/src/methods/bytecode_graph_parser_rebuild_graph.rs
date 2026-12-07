@@ -503,6 +503,12 @@ impl<'a> BytecodeGraphParser<'a> {
                     self.add_jump_input(node, get_jump_target(insn, i));
                 }
 
+                LuauOpcode::LOP_FASTPCALL => {
+                    self.add_imm_input_bc_inst_i32(node, LUAU_INSN_A(insn) as i32);
+                    self.add_imm_input_bc_inst_i32(node, LUAU_INSN_B(insn) as i32);
+                    self.add_imm_input_bc_inst_i32(node, LUAU_INSN_C(insn) as i32);
+                }
+
                 LuauOpcode::LOP_FASTCALL => {
                     // Note that FASTCALL will read the actual call arguments, such as argument/result registers and counts, from the CALL instruction
                     self.add_imm_input_bc_inst_i32(node, LUAU_INSN_A(insn) as i32);

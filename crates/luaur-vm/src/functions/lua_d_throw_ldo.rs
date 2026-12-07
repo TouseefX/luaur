@@ -6,6 +6,7 @@ use crate::records::lua_exception::lua_exception;
 use crate::type_aliases::lua_state::lua_State;
 
 #[allow(non_snake_case)]
+#[track_caller]
 pub unsafe fn luaD_throw(l: *mut lua_State, errcode: core::ffi::c_int) -> ! {
     std::panic::panic_any(lua_exception::lua_exception(l, errcode));
 }

@@ -126,3 +126,35 @@ fn executes_version_14_fastpcall_fallback() {
         }
     }
 }
+
+/// Manual microbenchmark: `cargo test --release -p luaur-vm --test
+/// bytecode_version bench_fastpcall_fallback -- --ignored --nocapture`.
+/// Compare the same source with Luau 0.746's CLI at -O2 and with its
+/// LuauCompileFastpcall and LuauFastpcall flags enabled/disabled.
+#[test]
+#[ignore = "manual performance measurement, not a correctness test"]
+fn bench_fastpcall_fallback() {
+    use luaur_vm::functions::lua_l_openlibs::lua_l_openlibs;
+    use luaur_vm::functions::lua_pcall::lua_pcall;
+    use luaur_vm::functions::lua_setsafeenv::lua_setsafeenv;
+    let blob = fixture("fastpcall_bench.v14.bc");
+    assert_eq!(blob[0], 14);
+    unsafe {
+        let l = lua_l_newstate();
+        assert!(!l.is_null());
+        lua_l_openlibs(l);
+        lua_setsafeenv(l, luaur_vm::macros::lua_globalsindex::LUA_GLOBALSINDEX, 1);
+        assert_eq!(
+            luau_load(
+                l,
+                c"=fastpcall_bench".as_ptr(),
+                blob.as_ptr().cast(),
+                blob.len(),
+                0
+            ),
+            0
+        );
+        assert_eq!(lua_pcall(l, 0, 1, 0), 0);
+        lua_close(l);
+    }
+}

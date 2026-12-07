@@ -27,3 +27,13 @@ benchmarked in alternating runs, but was not retained: 12-sample medians were
 56.8 ms for the baseline versus 60.1 ms for the fusion, with substantial
 shared-runner noise. The true Luau synthetic protected-call handler path is
 not implemented by this benchmark or by the current interpreter.
+
+The separate `prune_pcall` fixture tests reusing a Parent-read function instead
+of allocating one closure per item, motivated by an Android host GUI prune loop.
+With luaur commit `198dfc11` (VM sources unchanged since the Rove-pinned
+`a213a96c`), release interpreter on shared x86_64, six sequential paired
+samples over 750,000 reads: old median 61.3 ms, reused-function median 48.0 ms.
+This is a synthetic benchmark, not a FASTPCALL implementation or Android FPS.
+The fixture checks both successful and throwing reads. Rebuild its bytecode with
+`luau-compile --binary -O2 --fflags=LuauCompileFastpcall=true`, and run
+`cargo test --locked --release -p luaur-vm --test bytecode_version bench_prune_reused_pcall -- --ignored --nocapture`.

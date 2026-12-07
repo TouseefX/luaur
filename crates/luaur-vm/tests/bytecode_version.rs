@@ -158,3 +158,31 @@ fn bench_fastpcall_fallback() {
         lua_close(l);
     }
 }
+
+#[test]
+#[ignore = "manual synthetic benchmark"]
+fn bench_prune_reused_pcall() {
+    use luaur_vm::functions::lua_l_openlibs::lua_l_openlibs;
+    use luaur_vm::functions::lua_pcall::lua_pcall;
+    use luaur_vm::functions::lua_setsafeenv::lua_setsafeenv;
+    let blob = fixture("prune_pcall.v14.bc");
+    assert_eq!(blob[0], 14);
+    unsafe {
+        let l = lua_l_newstate();
+        assert!(!l.is_null());
+        lua_l_openlibs(l);
+        lua_setsafeenv(l, luaur_vm::macros::lua_globalsindex::LUA_GLOBALSINDEX, 1);
+        assert_eq!(
+            luau_load(
+                l,
+                c"=prune_pcall".as_ptr(),
+                blob.as_ptr().cast(),
+                blob.len(),
+                0
+            ),
+            0
+        );
+        assert_eq!(lua_pcall(l, 0, 1, 0), 0);
+        lua_close(l);
+    }
+}

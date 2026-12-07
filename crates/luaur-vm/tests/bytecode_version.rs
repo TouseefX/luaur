@@ -82,38 +82,47 @@ fn executes_version_14_fastpcall_fallback() {
         luaur_common::functions::get_op_length::get_op_length(LuauOpcode::LOP_FASTPCALL),
         1
     );
-    let blob = fixture("fastpcall_semantics.v14.bc");
-    assert_eq!(blob[0], 14);
-    for safe in [0, 1] {
-        unsafe {
-            let l = lua_l_newstate();
-            assert!(!l.is_null());
-            lua_l_openlibs(l);
-            // LUA_GLOBALSINDEX in Luau, declared by the VM itself.
-            lua_setsafeenv(
-                l,
-                luaur_vm::macros::lua_globalsindex::LUA_GLOBALSINDEX,
-                safe,
-            );
-            let rc = luau_load(
-                l,
-                c"=fastpcall_semantics".as_ptr(),
-                blob.as_ptr().cast(),
-                blob.len(),
-                0,
-            );
-            assert_eq!(rc, 0, "load failed in safeenv={safe}");
-            let rc = lua_pcall(l, 0, 1, 0);
-            let mut len = 0;
-            let result = lua_tolstring(l, -1, &mut len);
-            let text = if result.is_null() {
-                "<non-string>".to_owned()
-            } else {
-                String::from_utf8_lossy(std::slice::from_raw_parts(result.cast(), len)).into_owned()
-            };
-            assert_eq!(rc, 0, "execution failed in safeenv={safe}: {text}");
-            assert_eq!(text, "fastpcall-ok");
-            lua_close(l);
+    for (fixture_name, expected) in [
+        ("fastpcall_semantics.v14.bc", "fastpcall-ok"),
+        ("fastpcall_edges.v14.bc", "edges-ok"),
+    ] {
+        let blob = fixture(fixture_name);
+        assert_eq!(blob[0], 14);
+        for safe in [0, 1] {
+            unsafe {
+                let l = lua_l_newstate();
+                assert!(!l.is_null());
+                lua_l_openlibs(l);
+                // LUA_GLOBALSINDEX in Luau, declared by the VM itself.
+                lua_setsafeenv(
+                    l,
+                    luaur_vm::macros::lua_globalsindex::LUA_GLOBALSINDEX,
+                    safe,
+                );
+                let rc = luau_load(
+                    l,
+                    c"=fastpcall_semantics".as_ptr(),
+                    blob.as_ptr().cast(),
+                    blob.len(),
+                    0,
+                );
+                assert_eq!(rc, 0, "load failed in safeenv={safe}");
+                let rc = lua_pcall(l, 0, 1, 0);
+                let mut len = 0;
+                let result = lua_tolstring(l, -1, &mut len);
+                let text = if result.is_null() {
+                    "<non-string>".to_owned()
+                } else {
+                    String::from_utf8_lossy(std::slice::from_raw_parts(result.cast(), len))
+                        .into_owned()
+                };
+                assert_eq!(
+                    rc, 0,
+                    "{fixture_name}: execution failed in safeenv={safe}: {text}"
+                );
+                assert_eq!(text, expected);
+                lua_close(l);
+            }
         }
     }
 }

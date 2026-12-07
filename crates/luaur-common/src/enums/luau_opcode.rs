@@ -91,6 +91,8 @@ pub enum LuauOpcode {
     LOP_NEWCLASSMEMBER,
     LOP_CALLFB,
     LOP_CMPPROTO,
+    /// Luau 0.746 protected-call optimization hint (bytecode v14).
+    LOP_FASTPCALL,
     LOP__COUNT,
 }
 
@@ -184,6 +186,7 @@ impl LuauOpcode {
     pub const LOP_NEWCLASSMEMBER: LuauOpcode = LuauOpcode::LOP_NEWCLASSMEMBER;
     pub const LOP_CALLFB: LuauOpcode = LuauOpcode::LOP_CALLFB;
     pub const LOP_CMPPROTO: LuauOpcode = LuauOpcode::LOP_CMPPROTO;
+    pub const LOP_FASTPCALL: LuauOpcode = LuauOpcode::LOP_FASTPCALL;
     pub const LOP__COUNT: LuauOpcode = LuauOpcode::LOP__COUNT;
 }
 

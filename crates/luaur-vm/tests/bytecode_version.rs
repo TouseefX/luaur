@@ -64,3 +64,56 @@ fn loads_upstream_version_13_with_nested_protos() {
 fn loads_upstream_version_14_with_nested_protos() {
     assert_loads("c3_mix.v14.bc");
 }
+
+/// This fixture contains actual Luau 0.746 FASTPCALL instructions (not a
+/// rewritten version). Its assertions cover normal returns, errors, xpcall,
+/// and a protected call that yields and resumes. Both safe-env settings must
+/// take the regular-call fallback, matching Luau with LuauFastpcall=false.
+#[test]
+fn executes_version_14_fastpcall_fallback() {
+    use luaur_common::enums::luau_opcode::LuauOpcode;
+    use luaur_vm::functions::lua_l_openlibs::lua_l_openlibs;
+    use luaur_vm::functions::lua_pcall::lua_pcall;
+    use luaur_vm::functions::lua_setsafeenv::lua_setsafeenv;
+    use luaur_vm::functions::lua_tolstring::lua_tolstring;
+
+    assert_eq!(LuauOpcode::LOP_FASTPCALL as u8, 89);
+    assert_eq!(
+        luaur_common::functions::get_op_length::get_op_length(LuauOpcode::LOP_FASTPCALL),
+        1
+    );
+    let blob = fixture("fastpcall_semantics.v14.bc");
+    assert_eq!(blob[0], 14);
+    for safe in [0, 1] {
+        unsafe {
+            let l = lua_l_newstate();
+            assert!(!l.is_null());
+            lua_l_openlibs(l);
+            // LUA_GLOBALSINDEX in Luau, declared by the VM itself.
+            lua_setsafeenv(
+                l,
+                luaur_vm::macros::lua_globalsindex::LUA_GLOBALSINDEX,
+                safe,
+            );
+            let rc = luau_load(
+                l,
+                c"=fastpcall_semantics".as_ptr(),
+                blob.as_ptr().cast(),
+                blob.len(),
+                0,
+            );
+            assert_eq!(rc, 0, "load failed in safeenv={safe}");
+            let rc = lua_pcall(l, 0, 1, 0);
+            let mut len = 0;
+            let result = lua_tolstring(l, -1, &mut len);
+            let text = if result.is_null() {
+                "<non-string>".to_owned()
+            } else {
+                String::from_utf8_lossy(std::slice::from_raw_parts(result.cast(), len)).into_owned()
+            };
+            assert_eq!(rc, 0, "execution failed in safeenv={safe}: {text}");
+            assert_eq!(text, "fastpcall-ok");
+            lua_close(l);
+        }
+    }
+}

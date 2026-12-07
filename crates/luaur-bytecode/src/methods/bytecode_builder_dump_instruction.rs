@@ -742,6 +742,18 @@ impl BytecodeBuilder {
                 formatAppend(result, format_args!("JUMPX L{}\n", target_label));
                 1
             }
+            LuauOpcode::LOP_FASTPCALL => {
+                formatAppend(
+                    result,
+                    format_args!(
+                        "FASTPCALL {} {} L{}\n",
+                        LUAU_INSN_A(insn),
+                        LUAU_INSN_B(insn),
+                        target_label
+                    ),
+                );
+                1
+            }
             LuauOpcode::LOP_FASTCALL => {
                 formatAppend(
                     result,

@@ -4623,6 +4623,16 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     continue 'dispatch;
                 }
 
+                LuauOpcode::LOP_FASTPCALL => {
+                    // Luau 0.746's interpreter does exactly this when its
+                    // LuauFastpcall runtime flag is off: execute the ordinary
+                    // protected-call fallback following the hint. No bytecode
+                    // rewriting or program-counter adjustment is needed.
+                    // The optimized handler-frame path is not implemented yet.
+                    pc = pc.add(1);
+                    continue 'dispatch;
+                }
+
                 #[allow(unreachable_patterns)]
                 _ => unreachable!("byte is not an executable opcode"),
             }

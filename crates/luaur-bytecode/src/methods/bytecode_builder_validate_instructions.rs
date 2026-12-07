@@ -308,6 +308,14 @@ impl BytecodeBuilder {
                 LuauOpcode::LOP_JUMPX => {
                     VJUMP!(LUAU_INSN_E(insn), i, self.insns, insnvalid);
                 }
+                LuauOpcode::LOP_FASTPCALL => {
+                    LUAU_ASSERT!(LUAU_INSN_A(insn) <= 1);
+                    VJUMP!(LUAU_INSN_C(insn), i, self.insns, insnvalid);
+                    LUAU_ASSERT!(
+                        LUAU_INSN_OP(self.insns[i + 1 + LUAU_INSN_C(insn) as usize])
+                            == LuauOpcode::LOP_CALL as u32
+                    );
+                }
                 LuauOpcode::LOP_FASTCALL => {
                     VJUMP!(LUAU_INSN_C(insn), i, self.insns, insnvalid);
                     LUAU_ASSERT!(

@@ -313,6 +313,13 @@ impl<'a> BytecodeGraphSerializer<'a> {
                 let aux = (imm_bool_3 as u32) << 31 | (imm_int_4 as u32);
                 self.bcb.emit_aux(aux);
             }
+            LuauOpcode::LOP_FASTPCALL => {
+                let a = self.get_imm_int(insn, 0);
+                let b = self.get_imm_int(insn, 1);
+                let c = self.get_imm_int(insn, 2);
+                self.bcb
+                    .emit_abc(LuauOpcode::LOP_FASTPCALL, a as u8, b as u8, c as u8);
+            }
             LuauOpcode::LOP_FASTCALL => {
                 let imm_int_0 = self.get_imm_int(insn, 0);
                 let imm_int_1 = self.get_imm_int(insn, 1);

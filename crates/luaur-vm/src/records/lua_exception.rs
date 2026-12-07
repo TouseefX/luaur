@@ -7,12 +7,24 @@ use crate::records::lua_state::lua_State;
 pub struct lua_exception {
     pub(crate) L: *mut lua_State,
     pub(crate) status: core::ffi::c_int,
+    // Static call-site metadata only; never dereference the VM after unwind.
+    origin: &'static core::panic::Location<'static>,
 }
 
 impl lua_exception {
     #[allow(non_snake_case)]
+    #[track_caller]
     pub fn lua_exception(L: *mut lua_State, status: core::ffi::c_int) -> Self {
-        Self { L, status }
+        Self {
+            L,
+            status,
+            origin: core::panic::Location::caller(),
+        }
+    }
+
+    /// Throw-site metadata remains valid even after the VM is dropped.
+    pub fn origin(&self) -> &'static core::panic::Location<'static> {
+        self.origin
     }
 
     #[allow(non_snake_case)]

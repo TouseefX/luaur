@@ -186,3 +186,16 @@ fn bench_prune_reused_pcall() {
         lua_close(l);
     }
 }
+
+#[test]
+fn uncaught_exception_has_throw_site_without_using_vm_pointer() {
+    let payload = std::panic::catch_unwind(|| unsafe {
+        luaur_vm::functions::lua_d_throw_ldo::luaD_throw(std::ptr::null_mut(), 4)
+    })
+    .unwrap_err();
+    let exception = payload
+        .downcast_ref::<luaur_vm::records::lua_exception::lua_exception>()
+        .unwrap();
+    assert_eq!(exception.getStatus(), 4);
+    assert!(exception.origin().file().ends_with("bytecode_version.rs"));
+}

@@ -23,10 +23,14 @@ unsafe fn visit_individual_fdes(
     let mut current = pos;
     loop {
         let length = core::ptr::read_unaligned(current.cast::<u32>());
-        if length == 0 { break; }
+        if length == 0 {
+            break;
+        }
         let id = core::ptr::read_unaligned(current.add(4).cast::<u32>());
         // An id of zero is the CIE, not an FDE.
-        if id != 0 { cb(current.cast()); }
+        if id != 0 {
+            cb(current.cast());
+        }
         current = current.add(length as usize + 4);
     }
 }
@@ -42,7 +46,7 @@ mod tests {
         match COUNT.fetch_add(1, Ordering::SeqCst) {
             0 => FIRST.store(ptr as usize, Ordering::SeqCst),
             1 => SECOND.store(ptr as usize, Ordering::SeqCst),
-            _ => {},
+            _ => {}
         }
     }
 
@@ -54,7 +58,13 @@ mod tests {
         COUNT.store(0, Ordering::SeqCst);
         unsafe { visit_individual_fdes(section.as_mut_ptr().cast(), record) };
         assert_eq!(COUNT.load(Ordering::SeqCst), 2);
-        assert_eq!(FIRST.load(Ordering::SeqCst), unsafe { section.as_ptr().add(2) } as usize);
-        assert_eq!(SECOND.load(Ordering::SeqCst), unsafe { section.as_ptr().add(4) } as usize);
+        assert_eq!(
+            FIRST.load(Ordering::SeqCst),
+            unsafe { section.as_ptr().add(2) } as usize
+        );
+        assert_eq!(
+            SECOND.load(Ordering::SeqCst),
+            unsafe { section.as_ptr().add(4) } as usize
+        );
     }
 }

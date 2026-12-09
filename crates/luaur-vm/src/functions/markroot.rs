@@ -50,8 +50,12 @@ pub(crate) unsafe fn markroot(l: *mut lua_State) {
     }
 
     // These closures remain alive even if the globals are replaced.
-    if !(*g).builtin_pcall.is_null() { markobject!(g, (*g).builtin_pcall); }
-    if !(*g).builtin_xpcall.is_null() { markobject!(g, (*g).builtin_xpcall); }
+    if !(*g).builtin_pcall.is_null() {
+        markobject!(g, (*g).builtin_pcall);
+    }
+    if !(*g).builtin_xpcall.is_null() {
+        markobject!(g, (*g).builtin_xpcall);
+    }
     markmt(g);
     (*g).gcstate = GCSpropagate as u8;
 }

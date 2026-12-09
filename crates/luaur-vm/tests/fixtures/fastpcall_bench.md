@@ -25,8 +25,12 @@ normal global setup. Neither was run with `--codegen`.
 An experimental fusion of the `GETIMPORT` fallback into `FASTPCALL` was
 benchmarked in alternating runs, but was not retained: 12-sample medians were
 56.8 ms for the baseline versus 60.1 ms for the fusion, with substantial
-shared-runner noise. The true Luau synthetic protected-call handler path is
-not implemented by this benchmark or by the current interpreter.
+shared-runner noise. Those measurements predate the experimental synthetic protected-call handler.
+To compare the current interpreter's opt-in fast path and fallback in yieldable
+threads, use `cargo test --locked --release -p luaur-vm --test fastpcall_optimized
+benchmark_fastpcall_against_fallback -- --ignored --nocapture`. Compare both
+with the C++ commands above under matched conditions; this is a synthetic
+microbenchmark, not evidence of Android performance.
 
 The separate `prune_pcall` fixture tests reusing a Parent-read function instead
 of allocating one closure per item, motivated by an Android host GUI prune loop.

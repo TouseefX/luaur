@@ -45,6 +45,9 @@ pub(crate) unsafe fn resume_continue_to(L: *mut lua_State, base_offset: isize) {
                     break;
                 }
 
+                if (*L).status == SCHEDULED_REENTRY as u8 {
+                    continue;
+                }
                 luau_poscall(L, (*L).top.offset(-(n as isize)));
             }
         } else {

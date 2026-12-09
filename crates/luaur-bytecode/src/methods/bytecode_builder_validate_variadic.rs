@@ -60,7 +60,7 @@ impl BytecodeBuilder {
             {
                 LUAU_ASSERT!(variadic_seq);
                 variadic_seq = false;
-            } else if op == LuauOpcode::LOP_FASTCALL {
+            } else if op == LuauOpcode::LOP_FASTCALL || op == LuauOpcode::LOP_FASTPCALL {
                 let call_target = (i as i32 + LUAU_INSN_C(insn) as i32 + 1) as usize;
                 LUAU_ASSERT!(
                     call_target < self.insns.len()

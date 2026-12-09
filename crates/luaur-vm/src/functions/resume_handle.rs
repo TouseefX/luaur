@@ -35,6 +35,35 @@ pub unsafe fn resume_handle(l: *mut lua_State, ud: *mut core::ffi::c_void) {
         luaD_seterrorobj(l, status, (*l).top);
     }
 
+    if (*ci).flags & crate::functions::luau_execute::FAST_PCALL_FRAME != 0 {
+        // Drop the failed frames before calling the existing pcall/xpcall
+        // error continuation. It may call Luau again and grow the CI array.
+        (*l).nCcalls = (*l).baseCcalls;
+        if luaur_common::FFlag::LuauClosureUsageCounter.get() {
+            let mut discarded = (*l).ci;
+            while discarded > ci {
+                let closure = crate::macros::clvalue::clvalue!((*discarded).func);
+                LUAU_ASSERT!((*closure).usage > 0);
+                (*closure).usage -= 1;
+                discarded = discarded.sub(1);
+            }
+        }
+        (*l).ci = ci;
+        luaF_close(l, (*ci).base);
+        (*l).base = (*ci).base;
+        (*ci).top = (*l).top;
+        restore_stack_limit(l);
+        let saved = saveci!(l, ci);
+        let n = (*c).cont.unwrap()(l, status);
+        (*l).ci = restoreci!(l, saved);
+        if (*l).status != lua_Status::LUA_OK as u8 {
+            return;
+        }
+        luau_poscall(l, (*l).top.offset(-(n as isize)));
+        resume_continue(l);
+        return;
+    }
+
     (*l).base = (*ci).base;
     (*ci).top = (*l).top;
 

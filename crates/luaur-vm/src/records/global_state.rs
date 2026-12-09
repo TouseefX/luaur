@@ -50,6 +50,8 @@ pub struct global_State {
     pub udatadirectfields: [*mut crate::records::lua_table::LuaTable; 130], // UTAG_INTERNAL_LIMIT
     pub gcstats: crate::records::gc_stats::GCStats,
     pub lastprotoid: u32,
+    pub builtin_pcall: *mut crate::records::closure::Closure,
+    pub builtin_xpcall: *mut crate::records::closure::Closure,
     #[cfg(feature = "luai_gcmetrics")]
     pub gcmetrics: crate::records::gc_metrics::GCMetrics,
 }

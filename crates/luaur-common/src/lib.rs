@@ -345,6 +345,8 @@ pub mod FFlag {
     // Bytecode/src/BytecodeBuilder.cpp
     // Gates LOP_FASTPCALL, which is what makes the compiler emit version 14.
     crate::LUAU_FASTFLAGVARIABLE!(LuauCompileFastpcall);
+    // Experimental runtime optimization; stays opt-in until its CI and device gates pass.
+    crate::LUAU_FASTFLAGVARIABLE!(LuauFastpcall);
     // Ast/src/PrettyPrinter.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauErrorTolerantPrettyPrinting);
     // Analysis/src/TypeInfer.cpp

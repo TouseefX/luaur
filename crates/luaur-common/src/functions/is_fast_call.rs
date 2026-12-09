@@ -4,6 +4,7 @@ use crate::enums::luau_opcode::LuauOpcode;
 pub fn isFastCall(op: LuauOpcode) -> bool {
     match op {
         LuauOpcode::LOP_FASTCALL
+        | LuauOpcode::LOP_FASTPCALL
         | LuauOpcode::LOP_FASTCALL1
         | LuauOpcode::LOP_FASTCALL2
         | LuauOpcode::LOP_FASTCALL2K

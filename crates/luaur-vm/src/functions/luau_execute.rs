@@ -146,6 +146,44 @@ use luaur_common::macros::luau_insn_e::LUAU_INSN_E;
 use luaur_common::macros::luau_insn_fbslot_sealed::LUAU_INSN_FBSLOT_SEALED;
 use luaur_common::macros::luau_insn_op::LUAU_INSN_OP;
 
+// Synthetic protected call frame bits. XPCALL records whether the error handler
+// occupies the first slot in its frame; unlike a Luau frame savedpc is unused.
+pub(crate) const FAST_PCALL_FRAME: u32 = 1 << 4;
+pub(crate) const FAST_XPCALL_FRAME: u32 = 1 << 5;
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub static FASTPCALL_HITS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Pop a completed synthetic protected-call frame without a C continuation.
+pub(crate) unsafe fn fast_pcall_success(l: *mut lua_State) {
+    let ci = (*l).ci;
+    let parent = ci.sub(1);
+    let results = if (*ci).nresults > 0 { (*ci).nresults - 1 } else { (*ci).nresults };
+    if luaur_common::FFlag::LuauClosureUsageCounter.get() {
+        let closure = clvalue!((*ci).func);
+        LUAU_ASSERT!((*closure).usage > 0);
+        (*closure).usage -= 1;
+    }
+    let mut dst = (*ci).func;
+    setbvalue!(dst, 1);
+    dst = dst.add(1);
+    if (*ci).flags & FAST_XPCALL_FRAME != 0 {
+        let mut src = (*l).base.add(1);
+        let end = if results == LUA_MULTRET { (*l).top } else { src.add(results as usize) };
+        while src < end {
+            setobj_2_s!(l, dst, src as *const TValue);
+            dst = dst.add(1);
+            src = src.add(1);
+        }
+    } else {
+        let count = if results == LUA_MULTRET { (*l).top.offset_from((*l).base) as usize } else { results as usize };
+        dst = dst.add(count);
+    }
+    (*l).ci = parent;
+    (*l).base = (*parent).base;
+    (*l).top = if results == LUA_MULTRET { dst } else { (*parent).top };
+}
+
 /// C++ `void luau_execute(lua_State* L)` (lvmexecute.cpp:3716) — dispatches
 /// to the `template<bool SingleStep>` monomorphs.
 #[allow(non_snake_case)]
@@ -4624,13 +4662,76 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                 }
 
                 LuauOpcode::LOP_FASTPCALL => {
-                    // Luau 0.746's interpreter does exactly this when its
-                    // LuauFastpcall runtime flag is off: execute the ordinary
-                    // protected-call fallback following the hint. No bytecode
-                    // rewriting or program-counter adjustment is needed.
-                    // The optimized handler-frame path is not implemented yet.
+                    let insn = *pc;
+                    if !luaur_common::FFlag::LuauFastpcall.get() {
+                        pc = pc.add(1);
+                        continue 'dispatch;
+                    }
+                    VM_INTERRUPT!(L, pc, base);
                     pc = pc.add(1);
-                    continue 'dispatch;
+                    let pfid = LUAU_INSN_A!(insn);
+                    let skip = LUAU_INSN_C!(insn) as usize;
+                    let call = *pc.add(skip);
+                    LUAU_ASSERT!(LUAU_INSN_OP!(call) == LuauOpcode::LOP_CALL as u32);
+                    let ra = VM_REG!(LUAU_INSN_A!(call), L, base) as *mut TValue;
+                    let mut nparams = LUAU_INSN_B!(call) as i32 - 1;
+                    let nresults = LUAU_INSN_C!(call) as i32 - 1;
+                    if nparams == LUA_MULTRET { nparams = (*L).top.offset_from(ra.add(1)) as i32; }
+                    if (*(*cl).env).safeenv == 0 || (*L).nCcalls > (*L).baseCcalls {
+                        continue 'dispatch;
+                    }
+                    let g = (*L).global;
+                    let (builtin, errfunc) = match pfid {
+                        0 if nparams >= 1 && ttisfunction!(ra.add(1) as *const TValue) => ((*g).builtin_pcall, 0),
+                        1 if nparams >= 2 && ttisfunction!(ra.add(1) as *const TValue)
+                            && ttisfunction!(ra.add(2) as *const TValue) => ((*g).builtin_xpcall, 1),
+                        _ => continue 'dispatch,
+                    };
+                    if builtin.is_null() { continue 'dispatch; }
+                    setclvalue!(L, ra, builtin);
+                    if errfunc != 0 {
+                        let tmp = *ra.add(1);
+                        setobj_2_s!(L, ra.add(1), ra.add(2) as *const TValue);
+                        setobj_2_s!(L, ra.add(2), &tmp as *const TValue);
+                    }
+                    (*(*L).ci).savedpc = pc.add(skip + 1);
+                    (*L).top = ra.add(1 + nparams as usize);
+                    // Stack/CallInfo can move during growth. Never use ra after
+                    // this point; recover the function from the new frame.
+                    incr_ci!(L);
+                    let ci = (*L).ci;
+                    (*ci).func = ra;
+                    (*ci).p = core::ptr::null_mut();
+                    (*ci).base = ra.add(1);
+                    (*ci).top = (*L).top.add((*builtin).stacksize as usize);
+                    (*ci).savedpc = core::ptr::null();
+                    (*ci).flags = crate::macros::lua_callinfo_handle::LUA_CALLINFO_HANDLE as u32
+                        | FAST_PCALL_FRAME | if errfunc != 0 { FAST_XPCALL_FRAME } else { 0 };
+                    (*ci).nresults = nresults;
+                    if luaur_common::FFlag::LuauClosureUsageCounter.get() { (*builtin).usage += 1; }
+                    luaD_checkstackfornewci(L, (*builtin).stacksize as i32);
+                    #[cfg(debug_assertions)]
+                    FASTPCALL_HITS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    let callerfunc = (*(*L).ci).base.add(errfunc);
+                    let calleeresults = if nresults > 0 { nresults - 1 } else { nresults };
+                    let pr = crate::functions::luau_precall::luau_precall(L, callerfunc, calleeresults);
+                    if pr == crate::macros::pcrlua::PCRLUA {
+                        (*(*L).ci).flags |= LUA_CALLINFO_RETURN as u32;
+                        let fcl = clvalue!((*(*L).ci).func);
+                        let p = (*(*L).ci).p;
+                        pc = if SINGLE_STEP { (*p).code } else { (*p).codeentry };
+                        cl = fcl;
+                        base = (*L).base;
+                        k = (*p).k;
+                        continue 'dispatch;
+                    } else if pr == crate::macros::pcrc::PCRC {
+                        fast_pcall_success(L);
+                        base = (*L).base;
+                        pc = pc.add(skip + 1);
+                        continue 'dispatch;
+                    }
+                    LUAU_ASSERT!(pr == crate::macros::pcryield::PCRYIELD);
+                    return;
                 }
 
                 #[allow(unreachable_patterns)]

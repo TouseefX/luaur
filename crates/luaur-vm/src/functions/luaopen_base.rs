@@ -143,6 +143,7 @@ pub unsafe fn luaopen_base(L: *mut lua_State) -> i32 {
         0,
         Some(lua_b_pcallcont),
     );
+    (*(*L).global).builtin_pcall = crate::macros::clvalue::clvalue!((*L).top.sub(1));
     lua_setfield(L, -2, c"pcall".as_ptr());
 
     lua_pushcclosurek(
@@ -152,6 +153,7 @@ pub unsafe fn luaopen_base(L: *mut lua_State) -> i32 {
         0,
         Some(lua_b_xpcallcont),
     );
+    (*(*L).global).builtin_xpcall = crate::macros::clvalue::clvalue!((*L).top.sub(1));
     lua_setfield(L, -2, c"xpcall".as_ptr());
 
     1

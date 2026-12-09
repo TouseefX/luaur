@@ -30,7 +30,11 @@ pub unsafe fn performcall(
         if preparereentry {
             (*l).status = SCHEDULED_REENTRY as u8;
         } else {
+            let parent = crate::macros::saveci::saveci!(l, (*l).ci.sub(1));
             luau_execute(l);
+            if luaur_common::FFlag::LuauFastpcall.get() {
+                crate::functions::resume_continue::resume_continue_to(l, parent);
+            }
         }
 
         if !oldactive {

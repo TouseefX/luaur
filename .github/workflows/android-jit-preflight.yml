@@ -1,0 +1,25 @@
+name: Android JIT preflight
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify protected-call fallback semantics
+        run: cargo test --locked -p luaur-vm --test bytecode_version executes_version_14_fastpcall_fallback
+      - name: Verify individual FDE iteration
+        run: cargo test --locked -p luaur-code-gen --lib individual_registration_visits_fdes_but_not_cie_or_terminator
+      # `cargo check` only validates target compilation. It is not a link,
+      # unwind, executable-memory, or device test and does not enable the JIT.
+      - name: Check Android codegen for arm64 and x86-64
+        run: |
+          cargo check --locked -p luaur-code-gen --features native-codegen --target aarch64-linux-android
+          cargo check --locked -p luaur-code-gen --features native-codegen --target x86_64-linux-android

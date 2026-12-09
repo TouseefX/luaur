@@ -3,45 +3,58 @@ pub unsafe fn visit_fde_entries(
     pos: *mut core::ffi::c_char,
     cb: unsafe extern "C" fn(*const core::ffi::c_void),
 ) {
-    // C++ Luau uses a *weak* `__unw_add_dynamic_fde` symbol to detect Apple's
-    // libunwind: when it is present (Apple) each FDE entry is registered
-    // individually; when it is absent (Linux/other, which register the whole
-    // block once via `__register_frame`) the block is passed to `cb` directly.
-    // A weak extern static is a *strong* undefined reference in Rust and fails to
-    // link on Linux ("undefined symbol: __unw_add_dynamic_fde"), so detect the
-    // platform at compile time — which is exactly what the weak-symbol presence
-    // check amounted to.
-    #[cfg(not(target_vendor = "apple"))]
-    {
-        cb(pos as *const core::ffi::c_void);
+    // GCC's Linux registration API consumes an entire .eh_frame section.
+    // Apple and Android's LLVM libunwind API consume one FDE per call.
+    #[cfg(not(any(target_vendor = "apple", target_os = "android")))]
+    cb(pos as *const core::ffi::c_void);
+
+    #[cfg(any(target_vendor = "apple", target_os = "android"))]
+    visit_individual_fdes(pos, cb);
+}
+
+/// `pos` must point to a valid, zero-terminated generated .eh_frame section.
+/// The section is produced by our unwind builder and remains live until its
+/// matching deregistration. This is not a parser for untrusted input.
+#[cfg(any(target_vendor = "apple", target_os = "android", test))]
+unsafe fn visit_individual_fdes(
+    pos: *mut core::ffi::c_char,
+    cb: unsafe extern "C" fn(*const core::ffi::c_void),
+) {
+    let mut current = pos;
+    loop {
+        let length = core::ptr::read_unaligned(current.cast::<u32>());
+        if length == 0 { break; }
+        let id = core::ptr::read_unaligned(current.add(4).cast::<u32>());
+        // An id of zero is the CIE, not an FDE.
+        if id != 0 { cb(current.cast()); }
+        current = current.add(length as usize + 4);
     }
-    #[cfg(target_vendor = "apple")]
-    {
-        let mut current_pos = pos;
-        loop {
-            let mut part_length: u32 = 0;
-            core::ptr::copy_nonoverlapping(
-                current_pos as *const u8,
-                &mut part_length as *mut u32 as *mut u8,
-                core::mem::size_of::<u32>(),
-            );
+}
 
-            if part_length == 0 {
-                break;
-            }
-
-            let mut part_id: u32 = 0;
-            core::ptr::copy_nonoverlapping(
-                current_pos.add(4) as *const u8,
-                &mut part_id as *mut u32 as *mut u8,
-                core::mem::size_of::<u32>(),
-            );
-
-            if part_id != 0 {
-                cb(current_pos as *const core::ffi::c_void);
-            }
-
-            current_pos = current_pos.add(part_length as usize + 4);
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    static FIRST: AtomicUsize = AtomicUsize::new(0);
+    static SECOND: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn record(ptr: *const core::ffi::c_void) {
+        match COUNT.fetch_add(1, Ordering::SeqCst) {
+            0 => FIRST.store(ptr as usize, Ordering::SeqCst),
+            1 => SECOND.store(ptr as usize, Ordering::SeqCst),
+            _ => {},
         }
+    }
+
+    #[test]
+    fn individual_registration_visits_fdes_but_not_cie_or_terminator() {
+        // A CIE, two FDEs, and a zero-length terminator. Native-endian words
+        // match the section builder on the host; callback never dereferences.
+        let mut section = [4u32, 0, 4, 8, 4, 16, 0];
+        COUNT.store(0, Ordering::SeqCst);
+        unsafe { visit_individual_fdes(section.as_mut_ptr().cast(), record) };
+        assert_eq!(COUNT.load(Ordering::SeqCst), 2);
+        assert_eq!(FIRST.load(Ordering::SeqCst), unsafe { section.as_ptr().add(2) } as usize);
+        assert_eq!(SECOND.load(Ordering::SeqCst), unsafe { section.as_ptr().add(4) } as usize);
     }
 }

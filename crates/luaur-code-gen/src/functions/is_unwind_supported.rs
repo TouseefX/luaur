@@ -62,3 +62,14 @@ pub fn is_unwind_supported() -> bool {
         false
     }
 }
+
+// Android intentionally remains unsupported until the JIT's frame registration
+// is verified against the *same* unwinder used by Rust panics in an actual APK.
+// Compiling the registration code alone does not establish that guarantee.
+#[cfg(all(test, target_os = "android"))]
+mod android_tests {
+    #[test]
+    fn android_jit_fails_closed_until_unwind_is_verified() {
+        assert!(!super::is_unwind_supported());
+    }
+}

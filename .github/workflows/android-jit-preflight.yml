@@ -25,3 +25,22 @@ jobs:
         run: |
           cargo check --locked -p luaur-code-gen --features native-codegen --target aarch64-linux-android
           cargo check --locked -p luaur-code-gen --features native-codegen --target x86_64-linux-android
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # A comparison on this runner only, not a device FPS claim or a speed gate.
+      - name: Compare fast and fallback protected calls
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --release --locked -p luaur-vm --test fastpcall_optimized benchmark_fastpcall_against_fallback -- --ignored --nocapture 2>&1 | tee fastpcall-benchmark.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fastpcall-benchmark
+          path: fastpcall-benchmark.log
+          if-no-files-found: ignore

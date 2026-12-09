@@ -549,20 +549,40 @@ fn adapter_operations_leave_stack_balanced() {
     let s = lua.create_string("hello");
     let b = lua.create_buffer(b"data").unwrap();
     let ud = lua.create_userdata(Vec2 { x: 1.0, y: 2.0 }).unwrap();
-    let f = lua.load("return function(a) return a end").eval::<crate::Function>().unwrap();
-    let bad = lua.load("return function() error('failure') end").eval::<crate::Function>().unwrap();
+    let f = lua
+        .load("return function(a) return a end")
+        .eval::<crate::Function>()
+        .unwrap();
+    let bad = lua
+        .load("return function() error('failure') end")
+        .eval::<crate::Function>()
+        .unwrap();
     let mt = lua.load("return {__index=function() error('read') end, __newindex=function() error('write') end}").eval::<crate::Table>().unwrap();
     let failing = lua.create_table();
     failing.set_metatable(Some(mt)).unwrap();
     lua.set_named_registry_value("audit", &t).unwrap();
     for _ in 0..100 {
-        balanced!("globals", { let _ = lua.globals(); });
-        balanced!("create table", { let _ = lua.create_table(); });
-        balanced!("create string", { let _ = lua.create_string("abc"); });
-        balanced!("string bytes", { assert_eq!(s.as_bytes(), b"hello"); });
-        balanced!("buffer", { assert_eq!(b.to_vec(), b"data"); });
-        balanced!("userdata pointer", { let _ = ud.to_pointer(); });
-        balanced!("userdata borrow", { let _ = ud.borrow::<Vec2>().unwrap(); });
+        balanced!("globals", {
+            let _ = lua.globals();
+        });
+        balanced!("create table", {
+            let _ = lua.create_table();
+        });
+        balanced!("create string", {
+            let _ = lua.create_string("abc");
+        });
+        balanced!("string bytes", {
+            assert_eq!(s.as_bytes(), b"hello");
+        });
+        balanced!("buffer", {
+            assert_eq!(b.to_vec(), b"data");
+        });
+        balanced!("userdata pointer", {
+            let _ = ud.to_pointer();
+        });
+        balanced!("userdata borrow", {
+            let _ = ud.borrow::<Vec2>().unwrap();
+        });
         balanced!("create and resume coroutine", {
             let co = lua.create_thread(f.clone()).unwrap();
             let result: i64 = co.resume(2).unwrap();
@@ -572,38 +592,60 @@ fn adapter_operations_leave_stack_balanced() {
         balanced!("table get", assert_eq!(t.get::<i64>("a").unwrap(), 3));
         balanced!("table raw set", t.raw_set(1, 2).unwrap());
         balanced!("table raw get", assert_eq!(t.raw_get::<i64>(1).unwrap(), 2));
-        balanced!("table pairs", { let _ = t.pairs::<crate::Value,crate::Value>().collect::<crate::Result<Vec<_>>>().unwrap(); });
-        balanced!("named registry", { let _: crate::Table = lua.named_registry_value("audit").unwrap(); });
-        balanced!("call success", { let _: i64 = f.call(2).unwrap(); });
+        balanced!("table pairs", {
+            let _ = t
+                .pairs::<crate::Value, crate::Value>()
+                .collect::<crate::Result<Vec<_>>>()
+                .unwrap();
+        });
+        balanced!("named registry", {
+            let _: crate::Table = lua.named_registry_value("audit").unwrap();
+        });
+        balanced!("call success", {
+            let _: i64 = f.call(2).unwrap();
+        });
         balanced!("call error", assert!(bad.call::<()>(()).is_err()));
         balanced!("table get error", assert!(failing.get::<i64>("x").is_err()));
         balanced!("table set error", assert!(failing.set("x", 1).is_err()));
-        balanced!("invalid syntax", assert!(lua.load("local function !").into_function().is_err()));
-        balanced!("function info", { let _ = f.info(); });
-        balanced!("function environment", { let _ = f.environment(); });
+        balanced!(
+            "invalid syntax",
+            assert!(lua.load("local function !").into_function().is_err())
+        );
+        balanced!("function info", {
+            let _ = f.info();
+        });
+        balanced!("function environment", {
+            let _ = f.environment();
+        });
     }
 }
 
 #[test]
 fn adapter_stack_balanced_inside_coroutine_callbacks() {
     let lua = Lua::new();
-    let callback = lua.create_function(|lua, ()| {
-        let state = lua.state();
-        let top = || unsafe { crate::sys::lua_gettop(state) };
-        let before = top();
-        let f = lua.load("return function(x) return x end").eval::<crate::Function>()?;
-        let tab = lua.create_table();
-        tab.set("f", f.clone())?;
-        let get: crate::Function = tab.get("f")?;
-        let _: i64 = get.call(5)?;
-        let _ = get.info();
-        assert!(get.environment().is_some());
-        assert_eq!(top(), before, "stack imbalance inside coroutine callback");
-        Ok(())
-    }).unwrap();
+    let callback = lua
+        .create_function(|lua, ()| {
+            let state = lua.state();
+            let top = || unsafe { crate::sys::lua_gettop(state) };
+            let before = top();
+            let f = lua
+                .load("return function(x) return x end")
+                .eval::<crate::Function>()?;
+            let tab = lua.create_table();
+            tab.set("f", f.clone())?;
+            let get: crate::Function = tab.get("f")?;
+            let _: i64 = get.call(5)?;
+            let _ = get.info();
+            assert!(get.environment().is_some());
+            assert_eq!(top(), before, "stack imbalance inside coroutine callback");
+            Ok(())
+        })
+        .unwrap();
     lua.globals().set("check_stack", callback).unwrap();
-    let script = lua.load("return function() for i=1,200 do check_stack(); coroutine.yield() end end")
-        .eval::<crate::Function>().unwrap();
+    let script = lua
+        .load("return function() for i=1,200 do check_stack(); coroutine.yield() end end")
+        .eval::<crate::Function>()
+        .unwrap();
     let thread = lua.create_thread(script).unwrap();
     let initial = unsafe { crate::sys::lua_gettop(lua.state()) };
     for _ in 0..200 {
@@ -618,11 +660,15 @@ fn adapter_stack_balanced_inside_coroutine_callbacks() {
 fn protected_callback_errors_leave_parent_stack_balanced() {
     let lua = Lua::new();
     let state = lua.state();
-    let fail = lua.create_function(|lua, ()| -> crate::Result<()> {
-        let f = lua.load("return function() error('nested') end").eval::<crate::Function>()?;
-        assert!(f.call::<()>(()).is_err());
-        Err(crate::Error::runtime("callback failed"))
-    }).unwrap();
+    let fail = lua
+        .create_function(|lua, ()| -> crate::Result<()> {
+            let f = lua
+                .load("return function() error('nested') end")
+                .eval::<crate::Function>()?;
+            assert!(f.call::<()>(()).is_err());
+            Err(crate::Error::runtime("callback failed"))
+        })
+        .unwrap();
     lua.globals().set("failing_callback", fail).unwrap();
     let runner = lua.load("return function() for i=1,100 do local ok = pcall(failing_callback); assert(not ok) end end")
         .eval::<crate::Function>().unwrap();

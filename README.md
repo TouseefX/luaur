@@ -1,20 +1,31 @@
-# luaur
+# luaur-next
 
-**A faithful, line-for-line translation of [Luau](https://github.com/luau-lang/luau) — Roblox's typed Lua — from C++17 to Rust.**
+**Enhanced fork of [luaur](https://github.com/pjankiewicz/luaur)** — pure-Rust port of Luau.
 
-Faithful to Luau's **default** dialect: six opcodes are absent
-([`docs/OPEN_BUGS.md` §1a](docs/OPEN_BUGS.md)), and all six belong to features
-upstream ships behind off-by-default debug flags — `class`/`open class` and the
-`pcall` fast path. Stock 0.746 rejects `class` syntax too; the port matches that
-byte for byte, but the experimental feature set is not complete.
+> Original: [pjankiewicz/luaur](https://github.com/pjankiewicz/luaur) (targets ~Luau 0.724 / commit `8f33df9`)  
+> This fork targets **Luau 0.746** and adds Android support + bug fixes.
 
-Not bindings. Not a reimplementation. The actual Luau compiler, virtual machine, and
-type checker, ported to safe-by-default Rust and validated against Luau's **own** test
-suite: **5,347 ported unit tests pass, and all 293 upstream conformance scripts run
-byte-identically** on the Rust VM (against Luau commit [`8f33df9`](https://github.com/luau-lang/luau)).
+### What’s different
 
-**▶ [Try it live in your browser](https://pjankiewicz.github.io/luaur/)** — run and
-type-check Luau on the pure-Rust WebAssembly build, no install, no server.
+- **Updated Luau base** — synced to **0.750** (from original’s ~0.724)
+- **Android / AArch64 support** — codegen hardening
+- **Bug fixes** and full conformance on the supported feature set
+- Experimental features (including full `class` runtime support) are still incomplete
+
+### Luau changes since original luaur (~0.724 → 0.750)
+
+Key upstream releases in this range:
+
+- [Luau 0.745](https://github.com/luau-lang/luau/releases/tag/0.745) — `while local` / `while const`, table.create/clear fastcalls
+- [Luau 0.746](https://github.com/luau-lang/luau/releases/tag/0.746) — tag-guided runtime recompilation, hash salting, analysis fixes
+- [Luau 0.747](https://github.com/luau-lang/luau/releases/tag/0.747)
+- [Luau 0.748](https://github.com/luau-lang/luau/releases/tag/0.748)
+- [Luau 0.749](https://github.com/luau-lang/luau/releases/tag/0.749)
+- [Luau 0.750](https://github.com/luau-lang/luau/releases/tag/0.750) — latest
+
+Full list: [luau-lang/luau releases](https://github.com/luau-lang/luau/releases)
+
+# Upstream Readme
 
 ```rust
 // A safe, mlua-style API over a pure-Rust Luau VM — no C, no FFI, no emscripten.

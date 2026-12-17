@@ -30,10 +30,11 @@ pub unsafe fn resume_finish(l: *mut lua_State, mut status: c_int, oldnCcalls: c_
             }
         }
 
-        if luaur_common::FFlag::LuauResumeRestoreCcalls.get() {
-            (*l).nCcalls = oldnCcalls as u16;
-            (*l).baseCcalls = (*l).nCcalls;
-        }
+        // restore the baseline we established in resume_start; nCcalls is
+        // intentionally preserved until after resume_handle invokes errfunc so
+        // cascading C stack overflows in an xpcall error handler report
+        // "error in error handling" (LUA_ERRERR).
+        (*l).baseCcalls = oldnCcalls as u16;
 
         (*l).status = status as u8;
         status = luaD_rawrunprotected(l, Some(resume_handle), ch as *mut core::ffi::c_void);

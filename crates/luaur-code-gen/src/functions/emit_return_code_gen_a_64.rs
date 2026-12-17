@@ -32,10 +32,10 @@ const W2: RegisterA64 = reg(KindA64::w, 2);
 const W3: RegisterA64 = reg(KindA64::w, 3);
 const W4: RegisterA64 = reg(KindA64::w, 4);
 const R_STATE: RegisterA64 = reg(KindA64::x, 19);
-const R_BASE: RegisterA64 = reg(KindA64::x, 22);
-const R_CONSTANTS: RegisterA64 = reg(KindA64::x, 23);
+const R_CONSTANTS: RegisterA64 = reg(KindA64::x, 22);
+const R_CLOSURE: RegisterA64 = reg(KindA64::x, 23);
 const R_CODE: RegisterA64 = reg(KindA64::x, 24);
-const R_CLOSURE: RegisterA64 = reg(KindA64::x, 25);
+const R_BASE: RegisterA64 = reg(KindA64::x, 25);
 
 fn mem(base: RegisterA64, data: i32) -> AddressA64 {
     AddressA64 {

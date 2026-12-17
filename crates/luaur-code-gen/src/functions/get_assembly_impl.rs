@@ -93,6 +93,8 @@ pub unsafe fn get_assembly_impl_x_64(
 
     for p in protos {
         let mut ir = IrBuilder::ir_builder_ir_builder(&options.compilation_options.hooks);
+        ir.function.has_pcall = true;
+        ir.function.has_xpcall = true;
         ir.build_function_ir(p);
         let mut asm_size = build.get_code_size();
         let mut asm_count = build.get_instruction_count();
@@ -238,6 +240,8 @@ pub unsafe fn get_assembly_impl_a_64(
 
     for p in protos {
         let mut ir = IrBuilder::ir_builder_ir_builder(&options.compilation_options.hooks);
+        ir.function.has_pcall = true;
+        ir.function.has_xpcall = true;
         ir.build_function_ir(p);
         let mut asm_size = build.get_code_size();
         let mut asm_count = build.get_instruction_count();

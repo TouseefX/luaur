@@ -52,7 +52,9 @@ impl IrValueLocationTracking {
                 );
             }
             IrCmd::GET_UPVALUE => {}
-            IrCmd::CALL => self.invalidate_restore_vm_regs(vm_reg_op(op_a(inst)), -1),
+            IrCmd::CALL | IrCmd::INVOKE_FASTPCALL => {
+                self.invalidate_restore_vm_regs(vm_reg_op(op_a(inst)), -1)
+            }
             IrCmd::FORGLOOP | IrCmd::FORGLOOP_FALLBACK => {
                 self.invalidate_restore_vm_regs(vm_reg_op(op_a(inst)) + 2, -1)
             }

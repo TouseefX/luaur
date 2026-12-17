@@ -48,6 +48,8 @@ pub struct IrFunction {
 
     pub proto: *mut luaur_vm::records::proto::Proto,
     pub variadic: bool,
+    pub has_pcall: bool,
+    pub has_xpcall: bool,
 
     pub cfg: CfgInfo,
 
@@ -104,6 +106,8 @@ impl Default for IrFunction {
             bc_type_info: BytecodeTypeInfo::default(),
             proto: core::ptr::null_mut(),
             variadic: false,
+            has_pcall: false,
+            has_xpcall: false,
             cfg: CfgInfo::default(),
             stats: core::ptr::null_mut(),
             record_counters: false,

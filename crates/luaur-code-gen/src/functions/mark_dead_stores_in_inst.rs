@@ -112,6 +112,13 @@ fn visit_vm_reg_defs_uses(
             state.use_range(vm_reg_op(inst.ops[0]) + 1, function.int_op(inst.ops[1]));
             state.def_range(vm_reg_op(inst.ops[0]), function.int_op(inst.ops[2]));
         }
+        IrCmd::INVOKE_FASTPCALL => {
+            if state.has_gco_to_clear {
+                state.flush_gco_regs();
+            }
+            state.use_range(vm_reg_op(inst.ops[0]) + 1, function.int_op(inst.ops[2]));
+            state.def_range(vm_reg_op(inst.ops[0]), function.int_op(inst.ops[3]));
+        }
         IrCmd::RETURN => {
             state.use_range(vm_reg_op(inst.ops[0]), function.int_op(inst.ops[1]));
         }
@@ -516,7 +523,7 @@ pub fn mark_dead_stores_in_inst(
         IrCmd::CHECK_NO_METATABLE => {
             state.check_live_ins(inst.ops[1], index, true);
         }
-        IrCmd::CHECK_SAFE_ENV => {
+        IrCmd::CHECK_SAFE_ENV | IrCmd::CHECK_YIELDABLE => {
             state.check_live_ins(inst.ops[0], index, true);
         }
         IrCmd::CHECK_ARRAY_SIZE => {
@@ -584,6 +591,7 @@ pub fn mark_dead_stores_in_inst(
         | IrCmd::INTERRUPT
         | IrCmd::CHECK_GC
         | IrCmd::CALL
+        | IrCmd::INVOKE_FASTPCALL
         | IrCmd::FORGLOOP_FALLBACK
         | IrCmd::FALLBACK_GETGLOBAL
         | IrCmd::FALLBACK_SETGLOBAL
@@ -642,6 +650,7 @@ fn mark_dead_stores_in_inst_tail(
             | IrCmd::FALLBACK_DUPCLOSURE
             | IrCmd::FALLBACK_FORGPREP
             | IrCmd::CALL
+            | IrCmd::INVOKE_FASTPCALL
             | IrCmd::SETLIST
             | IrCmd::FORGLOOP => {
                 state.invalidate_value_propagation();

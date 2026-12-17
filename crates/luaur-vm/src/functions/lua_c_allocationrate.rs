@@ -15,8 +15,10 @@ pub unsafe fn luaC_allocationrate(l: *mut lua_State) -> i64 {
             return -1;
         }
 
-        return (((*g).totalbytes as f64 - (*g).gcstats.endtotalsizebytes as f64) / duration)
-            as i64;
+        let growth = (*g)
+            .totalbytes
+            .saturating_sub((*g).gcstats.endtotalsizebytes);
+        return ((growth as f64) / duration) as i64;
     }
 
     // totalbytes is unstable during the sweep, use the rate measured at the end of mark phase
@@ -26,6 +28,9 @@ pub unsafe fn luaC_allocationrate(l: *mut lua_State) -> i64 {
         return -1;
     }
 
-    return (((*g).gcstats.atomicstarttotalsizebytes as f64 - (*g).gcstats.endtotalsizebytes as f64)
-        / duration) as i64;
+    let growth = (*g)
+        .gcstats
+        .atomicstarttotalsizebytes
+        .saturating_sub((*g).gcstats.endtotalsizebytes);
+    return ((growth as f64) / duration) as i64;
 }

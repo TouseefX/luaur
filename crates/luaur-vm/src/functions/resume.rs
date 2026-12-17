@@ -58,5 +58,5 @@ pub unsafe fn resume(l: *mut lua_State, ud: *mut core::ffi::c_void) {
         }
     }
 
-    resume_continue(l);
+    resume_continue(l, 0);
 }

@@ -13,9 +13,11 @@ pub(crate) fn getheaptrigger(g: *mut global_State, heapgoal: usize) -> usize {
         return heapgoal;
     }
 
-    let allocationrate = (gcstats.atomicstarttotalsizebytes as f64
-        - gcstats.endtotalsizebytes as f64)
-        / allocationduration;
+    // Clamp heap shrink between cycles to zero growth (upstream Luau a25a37b).
+    let heapgrowth = gcstats
+        .atomicstarttotalsizebytes
+        .saturating_sub(gcstats.endtotalsizebytes);
+    let allocationrate = (heapgrowth as f64) / allocationduration;
     let markduration = gcstats.atomicstarttimestamp - gcstats.starttimestamp;
 
     let expectedgrowth = (markduration * allocationrate) as i64;

@@ -1,9 +1,12 @@
 use crate::enums::lua_type::lua_Type;
 use crate::macros::dummynode::dummynode;
-use crate::macros::setnilvalue::setnilvalue;
 use crate::macros::sizenode::sizenode;
 use crate::records::lua_node::LuaNode;
 use crate::records::lua_table::LuaTable;
+
+// `write_bytes(..., 0, ...)` relies on LUA_TNIL == 0 and TKey::tt_next == 0
+// encoding `tt = LUA_TNIL, next = 0` (matching upstream Luau commit d991dad).
+const _: () = assert!(lua_Type::LUA_TNIL as i32 == 0);
 
 #[inline]
 unsafe fn maybesetaboundary(t: *mut LuaTable, boundary: core::ffi::c_int) {
@@ -14,10 +17,9 @@ unsafe fn maybesetaboundary(t: *mut LuaTable, boundary: core::ffi::c_int) {
 
 #[allow(non_snake_case)]
 pub unsafe fn lua_h_clear(tt: *mut LuaTable) {
-    let mut i = 0;
-    while i < (*tt).sizearray {
-        setnilvalue!((*tt).array.add(i as usize));
-        i += 1;
+    // Clear array part in bulk (cache-line memset, upstream Luau #3196).
+    if (*tt).sizearray > 0 {
+        core::ptr::write_bytes((*tt).array, 0, (*tt).sizearray as usize);
     }
 
     maybesetaboundary(tt, 0);
@@ -26,16 +28,9 @@ pub unsafe fn lua_h_clear(tt: *mut LuaTable) {
         let size = sizenode!(tt);
         (*tt).union.lastfree = size;
 
-        let mut i = 0;
-        while i < size {
-            let n = (*tt).node.add(i as usize);
-            (*n).key.value = Default::default();
-            (*n).key.extra = [0];
-            (*n).key.set_tt(lua_Type::LUA_TNIL as i32);
-            setnilvalue!(core::ptr::addr_of_mut!((*n).val));
-            (*n).key.set_next(0);
-            i += 1;
-        }
+        // Clear hash part in bulk: zeroing each LuaNode sets val.tt = LUA_TNIL,
+        // key.tt = LUA_TNIL, and key.next = 0.
+        core::ptr::write_bytes((*tt).node, 0, size as usize);
     }
 
     (*tt).tmcache = !0u8;

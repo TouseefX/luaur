@@ -17,7 +17,13 @@ impl IrValueLocationTracking {
             let inst_idx = self.vm_reg_value[reg];
 
             if inst_idx != k_invalid_inst_idx {
-                self.invalidate_inst_restore_location(inst_idx, location, skip_value_invalidation);
+                if !self.invalidate_inst_restore_location(
+                    inst_idx,
+                    location,
+                    skip_value_invalidation,
+                ) {
+                    return;
+                }
                 self.vm_reg_value[reg] = k_invalid_inst_idx;
 
                 // Upstream clears the dependent link unconditionally (and
@@ -39,12 +45,15 @@ impl IrValueLocationTracking {
         }
     }
 
+    /// Returns `false` if invalidation was skipped (tag-only store on a
+    /// non-TValue/non-Tag payload), signaling the caller to keep the
+    /// register's tracking links intact.
     fn invalidate_inst_restore_location(
         &mut self,
         inst_idx: u32,
         location: IrOp,
         skip_value_invalidation: bool,
-    ) {
+    ) -> bool {
         let function = unsafe { &mut *self.function };
         let inst_cmd = function.instructions[inst_idx as usize].cmd;
         let needs_reload = function.instructions[inst_idx as usize].needs_reload;
@@ -55,7 +64,7 @@ impl IrValueLocationTracking {
                 | IrValueKind::Pointer
                 | IrValueKind::Int
                 | IrValueKind::Int64 => {
-                    return;
+                    return false;
                 }
                 _ => {}
             }
@@ -81,5 +90,7 @@ impl IrValueLocationTracking {
         if location == curr_restore_location.op {
             function.record_restore_location(inst_idx, ValueRestoreLocation::default());
         }
+
+        true
     }
 }

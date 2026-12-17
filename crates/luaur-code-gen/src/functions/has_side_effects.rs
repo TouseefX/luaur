@@ -3,7 +3,7 @@ use crate::functions::has_result::has_result;
 use crate::functions::is_pseudo::is_pseudo;
 
 pub fn has_side_effects(cmd: IrCmd) -> bool {
-    if cmd == IrCmd::INVOKE_FASTCALL {
+    if cmd == IrCmd::INVOKE_FASTCALL || cmd == IrCmd::INVOKE_FASTPCALL {
         return true;
     }
 

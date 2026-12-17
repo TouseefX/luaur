@@ -21,6 +21,21 @@ pub struct CallInfo {
 #[allow(non_camel_case_types)]
 pub type call_info = CallInfo;
 
+impl CallInfo {
+    /// C++ anonymous union `{ const Instruction* savedpc; int errfunc; }` on
+    /// `CallInfo`. `errfunc` is only stored/read on C frames where `savedpc` is
+    /// unused, preserving exact `#[repr(C)]` layout and field offsets for JIT.
+    #[inline]
+    pub fn errfunc(&self) -> core::ffi::c_int {
+        self.savedpc as usize as core::ffi::c_int
+    }
+
+    #[inline]
+    pub fn set_errfunc(&mut self, ef: core::ffi::c_int) {
+        self.savedpc = ef as isize as usize as *const u32;
+    }
+}
+
 impl Default for CallInfo {
     fn default() -> Self {
         Self {

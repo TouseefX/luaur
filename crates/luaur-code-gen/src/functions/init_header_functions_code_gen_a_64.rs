@@ -23,7 +23,12 @@ pub fn init_header_functions(code_gen_context: &mut BaseCodeGenContext) -> bool 
         code_pos: core::ptr::null_mut(),
         code_end: core::ptr::null_mut(),
     };
-    build.assembly_builder_a_64_assembly_builder_a_64(false, 0);
+    #[cfg(target_arch = "aarch64")]
+    let features = crate::functions::get_cpu_features_a_64::get_cpu_features_a_64();
+    #[cfg(not(target_arch = "aarch64"))]
+    let features = 0u32;
+
+    build.assembly_builder_a_64_assembly_builder_a_64(false, features);
 
     unsafe {
         start_info(&mut *code_gen_context.unwind_builder, Arch::A64);

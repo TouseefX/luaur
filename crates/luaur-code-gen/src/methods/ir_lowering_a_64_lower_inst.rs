@@ -3778,6 +3778,31 @@ impl IrLoweringA64 {
                 IrCmd::CHECK_SAFE_ENV => {
                     self.check_safe_env((*get_op_mut(inst, 0)), index, next);
                 }
+                IrCmd::CHECK_YIELDABLE => {
+                    let mut fresh = Label::default();
+                    let temp1 = self.regs.alloc_temp(KindA64::w);
+                    let temp2 = self.regs.alloc_temp(KindA64::w);
+                    (*self.build).ldrh(
+                        temp1,
+                        mem(rState, core::mem::offset_of!(lua_State, nCcalls) as i32),
+                    );
+                    (*self.build).ldrh(
+                        temp2,
+                        mem(rState, core::mem::offset_of!(lua_State, baseCcalls) as i32),
+                    );
+                    (*self.build).cmp(temp1, temp2);
+                    let fail = self.ir_lowering_a_64_get_target_label(
+                        *get_op_mut(inst, 0),
+                        index,
+                        &mut fresh,
+                    ) as *mut Label;
+                    (*self.build).b_condition_a_64_label(ConditionA64::UnsignedGreater, &mut *fail);
+                    self.ir_lowering_a_64_finalize_target_label(
+                        *get_op_mut(inst, 0),
+                        index,
+                        &mut fresh,
+                    );
+                }
                 IrCmd::CHECK_ARRAY_SIZE => {
                     {
                         let mut fresh = Label::default(); // used when guard aborts execution or jumps to a VM exit
@@ -4681,6 +4706,49 @@ impl IrLoweringA64 {
                     emit_update_base(&mut *self.build);
 
                     // reentry with x0=closure (NULL implies C function; CALL_FALLBACK_YIELD will trigger exit)
+                    (*self.build).cbnz(x0, &mut (*self.helpers).continueCall);
+                }
+                IrCmd::INVOKE_FASTPCALL => {
+                    self.regs
+                        .spill_u32_initializer_list_register_a_64(index, &[]);
+                    let ra = vm_reg_op(*get_op_mut(inst, 0));
+                    let pfid = self.uint_op(*get_op_mut(inst, 1)) as i32;
+                    let nparams = self.int_op(*get_op_mut(inst, 2));
+                    let nresults = self.int_op(*get_op_mut(inst, 3));
+
+                    if nparams == LUA_MULTRET {
+                        (*self.build).ldr(
+                            x3,
+                            mem(rState, core::mem::offset_of!(lua_State, top) as i32),
+                        );
+                    } else {
+                        (*self.build).add(
+                            x3,
+                            r_base(),
+                            ((ra + 1 + nparams) * (core::mem::size_of::<TValue>() as i32)) as u16,
+                        );
+                    }
+
+                    // fast_pcall_setup(L, pfid, ra, argtop, nresults)
+                    (*self.build).mov(x0, rState);
+                    (*self.build).mov(w1, pfid);
+                    (*self.build).add(
+                        x2,
+                        r_base(),
+                        (ra * (core::mem::size_of::<TValue>() as i32)) as u16,
+                    );
+                    (*self.build).mov(w4, nresults);
+                    (*self.build).ldr(
+                        x5,
+                        mem(
+                            rNativeContext,
+                            core::mem::offset_of!(NativeContext, fastPcallSetup) as i32,
+                        ),
+                    );
+                    (*self.build).blr(x5);
+
+                    emit_update_base(&mut *self.build);
+
                     (*self.build).cbnz(x0, &mut (*self.helpers).continueCall);
                 }
                 IrCmd::RETURN => {

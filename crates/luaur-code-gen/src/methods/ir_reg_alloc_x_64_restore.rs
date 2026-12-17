@@ -120,7 +120,10 @@ impl IrRegAllocX64 {
                     IrValueKind::Double => {
                         build.vmovsd_operand_x_64_operand_x_64(OperandX64::reg(reg), restore_addr)
                     }
-                    IrValueKind::Int if restore_location.kind == IrValueKind::Double => {
+                    IrValueKind::Int
+                        if restore_location.kind == IrValueKind::Double
+                            && spill.stack_slot == IrSpillX64::kNoStackSlot =>
+                    {
                         if restore_location.conversion_cmd == IrCmd::INT_TO_NUM {
                             build.vcvttsd2si(OperandX64::reg(reg), restore_addr);
                         } else if restore_location.conversion_cmd == IrCmd::UINT_TO_NUM {

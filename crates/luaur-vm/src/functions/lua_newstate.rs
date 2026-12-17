@@ -119,6 +119,8 @@ pub unsafe fn lua_newstate(f: lua_Alloc, ud: *mut core::ffi::c_void) -> *mut lua
 
     (*g).gcstats = Default::default(); // GCStats()
     (*g).lastprotoid = 1;
+    (*g).builtinPcall = core::ptr::null_mut();
+    (*g).builtinXpcall = core::ptr::null_mut();
 
     if luaD_rawrunprotected(L, Some(f_luaopen), core::ptr::null_mut()) != 0 {
         // memory allocation error: free partial state

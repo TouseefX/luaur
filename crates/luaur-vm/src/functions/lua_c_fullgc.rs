@@ -1,4 +1,5 @@
 use crate::functions::gcstep::gcstep;
+use crate::functions::lua_clock::lua_clock;
 use crate::functions::markroot::markroot;
 use crate::functions::shrinkbuffersfull::shrinkbuffersfull;
 use crate::macros::gc_satomic::GCSsweep;
@@ -50,6 +51,9 @@ pub unsafe fn lua_c_fullgc(l: *mut lua_State) {
     }
 
     (*g).gcstats.heapgoalsizebytes = heapgoalsizebytes;
+    // Full collection ends a cycle, so heap growth is measured from this point (upstream a25a37b).
+    (*g).gcstats.endtimestamp = lua_clock();
+    (*g).gcstats.endtotalsizebytes = (*g).totalbytes;
 }
 
 #[allow(unused_imports)]

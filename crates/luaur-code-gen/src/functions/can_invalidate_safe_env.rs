@@ -10,6 +10,7 @@ pub fn can_invalidate_safe_env(cmd: IrCmd) -> bool {
         | IrCmd::SET_TABLE
         | IrCmd::CONCAT // TODO: if only strings and numbers are concatenated, there will be no user calls
         | IrCmd::CALL
+        | IrCmd::INVOKE_FASTPCALL
         | IrCmd::FORGLOOP_FALLBACK
         | IrCmd::FALLBACK_GETGLOBAL
         | IrCmd::FALLBACK_SETGLOBAL

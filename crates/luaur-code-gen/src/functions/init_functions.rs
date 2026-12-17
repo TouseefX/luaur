@@ -212,6 +212,13 @@ extern "C-unwind" {
         k: *mut TValue,
     ) -> *const u32;
 
+    #[link_name = "luaur_callFallback"]
+    pub fn callFallback(
+        L: *mut lua_State,
+        ra: StkId,
+        argtop: StkId,
+        nresults: core::ffi::c_int,
+    ) -> *mut core::ffi::c_void;
 }
 
 extern "C" {
@@ -294,14 +301,6 @@ extern "C" {
     pub fn tan(x: f64) -> f64;
     pub fn tanh(x: f64) -> f64;
 
-    #[link_name = "luaur_callFallback"]
-    pub fn callFallback(
-        L: *mut lua_State,
-        ra: StkId,
-        argtop: StkId,
-        nresults: core::ffi::c_int,
-    ) -> *mut core::ffi::c_void;
-
     #[link_name = "luaur_luauF_table"]
     pub static luauF_table: [luau_fast_function; 256];
 }
@@ -379,6 +378,8 @@ pub fn init_functions(context: &mut NativeContext) {
         context.getImport = Some(getImport);
 
         context.callFallback = Some(callFallback);
+        context.fastPcallSetup =
+            Some(crate::functions::fast_pcall_setup::fast_pcall_setup);
 
         context.executeGETGLOBAL = Some(executeGETGLOBAL);
         context.executeSETGLOBAL = Some(executeSETGLOBAL);

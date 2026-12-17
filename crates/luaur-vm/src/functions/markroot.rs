@@ -50,5 +50,11 @@ pub(crate) unsafe fn markroot(l: *mut lua_State) {
     }
 
     markmt(g);
+    if !(*g).builtinPcall.is_null() {
+        markobject!(g, (*g).builtinPcall);
+    }
+    if !(*g).builtinXpcall.is_null() {
+        markobject!(g, (*g).builtinXpcall);
+    }
     (*g).gcstate = GCSpropagate as u8;
 }

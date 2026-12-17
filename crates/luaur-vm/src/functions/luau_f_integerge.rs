@@ -7,7 +7,7 @@ use crate::type_aliases::stk_id::StkId;
 use crate::type_aliases::t_value::TValue;
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_integerge(
+pub unsafe extern "C-unwind" fn luau_f_integerge(
     _l: *mut LuaState,
     res: StkId,
     arg0: *mut TValue,

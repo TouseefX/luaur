@@ -7,8 +7,8 @@ use luaur_vm::records::call_info::CallInfo;
 use luaur_vm::records::lua_state::lua_State;
 
 const X0: RegisterA64 = RegisterA64 { bits: (0 << 3) | 2 };
-const X1: RegisterA64 = RegisterA64 { bits: (1 << 3) | 2 };
-const X2: RegisterA64 = RegisterA64 { bits: (2 << 3) | 2 };
+const W1: RegisterA64 = RegisterA64 { bits: (1 << 3) | 1 };
+const W2: RegisterA64 = RegisterA64 { bits: (2 << 3) | 1 };
 const X19: RegisterA64 = RegisterA64 {
     bits: (19 << 3) | 2,
 };
@@ -16,8 +16,10 @@ const X19: RegisterA64 = RegisterA64 {
 pub fn emit_clear_native_flag_assembly_builder_a_64(build: &mut AssemblyBuilderA64) {
     let r_state = X19;
     let r_ci = X0;
-    let r_flags = X1;
-    let r_mask = X2;
+    // CallInfo.flags is a 32-bit u32 at the end of CallInfo; use 32-bit W
+    // registers so we never read/overwrite past CallInfo into ci[1].base.
+    let r_flags = W1;
+    let r_mask = W2;
 
     build.ldr(
         r_ci,

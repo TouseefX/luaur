@@ -1,153 +1,152 @@
 //! C++ `extern const luau_FastFunction luauF_table[256]` (lbuiltins.h:9).
-//! Source: `VM/src/lbuiltins.cpp:2495-2508` — the dispatch table itself.
-//!
-//! Each entry implements one builtin inline for `FASTCALL*`. Entries left as
-//! `luau_f_missing` always return `-1`, which sends the interpreter down the
-//! ordinary call path; that is correct but pays for setting up and unwinding a
-//! real call, so the entries that matter for typical code are filled in.
+use luaur_common::enums::luau_builtin_function::LuauBuiltinFunction as LBF;
 use crate::functions::luau_f_missing::luau_f_missing;
 use crate::type_aliases::luau_fast_function::luau_FastFunction;
 
 #[allow(non_upper_case_globals)]
 #[export_name = "luaur_luauF_table"]
 pub static luauF_table: [luau_FastFunction; 256] = {
-    // `LuauBuiltinFunction` discriminants (see luaur-common). The enum is
-    // `#[repr(u8)]` with an implicit counter, so these are its declaration order.
-    const I_ASSERT: usize = 1;
-    const I_MATH_ABS: usize = 2;
-    const I_MATH_FLOOR: usize = 12;
-    const I_MATH_MAX: usize = 18;
-    const I_MATH_MIN: usize = 19;
-    const I_MATH_SQRT: usize = 25;
-    const I_STRING_BYTE: usize = 41;
-    const I_STRING_LEN: usize = 43;
-    const I_TYPE: usize = 40;
-    const I_TYPEOF: usize = 44;
-    const I_STRING_SUB: usize = 45;
-    const I_RAWGET: usize = 50;
-    const I_RAWSET: usize = 49;
-    const I_RAWEQUAL: usize = 51;
-    const I_VECTOR: usize = 54;
-    const I_RAWLEN: usize = 58;
-    const I_GETMETATABLE: usize = 60;
-    const I_SETMETATABLE: usize = 61;
-    const I_TONUMBER: usize = 62;
-    const I_TOSTRING: usize = 63;
-    // Upstream appends new builtins at the end of `LuauBuiltinFunction` and at the
-    // matching position in `luauF_table`, "when adding builtins, add them above
-    // this line" — the 64 dummy entries after it keep older runtimes working.
-    const I_INTEGER_CREATE: usize = 94;
-    const I_INTEGER_TONUMBER: usize = 95;
-    const I_INTEGER_NEG: usize = 96;
-    const I_INTEGER_ADD: usize = 97;
-    const I_INTEGER_SUB: usize = 98;
-    const I_INTEGER_MUL: usize = 99;
-    const I_INTEGER_DIV: usize = 100;
-    const I_INTEGER_MIN: usize = 101;
-    const I_INTEGER_MAX: usize = 102;
-    const I_INTEGER_REM: usize = 103;
-    const I_INTEGER_IDIV: usize = 104;
-    const I_INTEGER_UDIV: usize = 105;
-    const I_INTEGER_UREM: usize = 106;
-    const I_INTEGER_MOD: usize = 107;
-    const I_INTEGER_CLAMP: usize = 108;
-    const I_INTEGER_BAND: usize = 109;
-    const I_INTEGER_BOR: usize = 110;
-    const I_INTEGER_BNOT: usize = 111;
-    const I_INTEGER_BXOR: usize = 112;
-    const I_INTEGER_LT: usize = 113;
-    const I_INTEGER_LE: usize = 114;
-    const I_INTEGER_ULT: usize = 115;
-    const I_INTEGER_ULE: usize = 116;
-    const I_INTEGER_GT: usize = 117;
-    const I_INTEGER_GE: usize = 118;
-    const I_INTEGER_UGT: usize = 119;
-    const I_INTEGER_UGE: usize = 120;
-    const I_INTEGER_LSHIFT: usize = 121;
-    const I_INTEGER_RSHIFT: usize = 122;
-    const I_INTEGER_ARSHIFT: usize = 123;
-    const I_INTEGER_LROTATE: usize = 124;
-    const I_INTEGER_RROTATE: usize = 125;
-    const I_INTEGER_EXTRACT: usize = 126;
-    const I_INTEGER_BTEST: usize = 127;
-    const I_INTEGER_COUNTRZ: usize = 128;
-    const I_INTEGER_COUNTLZ: usize = 129;
-    const I_INTEGER_BSWAP: usize = 130;
-
-    const I_TABLE_CREATE: usize = 133;
-    const I_TABLE_CLEAR: usize = 134;
-
+    use crate::functions as f;
     let mut t: [luau_FastFunction; 256] = [Some(luau_f_missing); 256];
+    // BASE (already in HEAD)
+    t[LBF::LBF_ASSERT as usize] = Some(f::luau_f_assert::luau_f_assert);
+    t[LBF::LBF_MATH_ABS as usize] = Some(f::luau_f_fast::luau_f_abs);
+    t[LBF::LBF_MATH_FLOOR as usize] = Some(f::luau_f_fast::luau_f_floor);
+    t[LBF::LBF_MATH_MAX as usize] = Some(f::luau_f_fast::luau_f_max);
+    t[LBF::LBF_MATH_MIN as usize] = Some(f::luau_f_fast::luau_f_min);
+    t[LBF::LBF_MATH_SQRT as usize] = Some(f::luau_f_fast::luau_f_sqrt);
+    t[LBF::LBF_TYPE as usize] = Some(f::luau_f_type::luau_f_type);
+    t[LBF::LBF_STRING_BYTE as usize] = Some(f::luau_f_fast::luau_f_byte);
+    t[LBF::LBF_STRING_LEN as usize] = Some(f::luau_f_fast::luau_f_len);
+    t[LBF::LBF_TYPEOF as usize] = Some(f::luau_f_typeof::luau_f_typeof);
+    t[LBF::LBF_STRING_SUB as usize] = Some(f::luau_f_fast::luau_f_sub);
+    t[LBF::LBF_RAWSET as usize] = Some(f::luau_f_rawset::luau_f_rawset);
+    t[LBF::LBF_RAWGET as usize] = Some(f::luau_f_rawget::luau_f_rawget);
+    t[LBF::LBF_RAWEQUAL as usize] = Some(f::luau_f_fast::luau_f_rawequal);
+    t[LBF::LBF_VECTOR as usize] = Some(f::luau_f_vector::luau_f_vector);
+    t[LBF::LBF_RAWLEN as usize] = Some(f::luau_f_fast::luau_f_rawlen);
+    t[LBF::LBF_GETMETATABLE as usize] = Some(f::luau_f_getmetatable::luau_f_getmetatable);
+    t[LBF::LBF_SETMETATABLE as usize] = Some(f::luau_f_setmetatable::luau_f_setmetatable);
+    t[LBF::LBF_TONUMBER as usize] = Some(f::luau_f_tonumber::luau_f_tonumber);
+    t[LBF::LBF_TOSTRING as usize] = Some(f::luau_f_tostring::luau_f_tostring);
+    t[LBF::LBF_INTEGER_CREATE as usize] = Some(f::luau_f_integercreate::luau_f_integercreate);
+    t[LBF::LBF_INTEGER_TONUMBER as usize] = Some(f::luau_f_integertonumber::luau_f_integertonumber);
+    t[LBF::LBF_INTEGER_NEG as usize] = Some(f::luau_f_integerneg::luau_f_integerneg);
+    t[LBF::LBF_INTEGER_ADD as usize] = Some(f::luau_f_integeradd::luau_f_integeradd);
+    t[LBF::LBF_INTEGER_SUB as usize] = Some(f::luau_f_integersub::luau_f_integersub);
+    t[LBF::LBF_INTEGER_MUL as usize] = Some(f::luau_f_integermul::luau_f_integermul);
+    t[LBF::LBF_INTEGER_DIV as usize] = Some(f::luau_f_integerdiv::luau_f_integerdiv);
+    t[LBF::LBF_INTEGER_MIN as usize] = Some(f::luau_f_integermin::luau_f_integermin);
+    t[LBF::LBF_INTEGER_MAX as usize] = Some(f::luau_f_integermax::luau_f_integermax);
+    t[LBF::LBF_INTEGER_REM as usize] = Some(f::luau_f_integerrem::luau_f_integerrem);
+    t[LBF::LBF_INTEGER_IDIV as usize] = Some(f::luau_f_integeridiv::luau_f_integeridiv);
+    t[LBF::LBF_INTEGER_UDIV as usize] = Some(f::luau_f_integerudiv::luau_f_integerudiv);
+    t[LBF::LBF_INTEGER_UREM as usize] = Some(f::luau_f_integerurem::luau_f_integerurem);
+    t[LBF::LBF_INTEGER_MOD as usize] = Some(f::luau_f_integermod::luau_f_integermod);
+    t[LBF::LBF_INTEGER_CLAMP as usize] = Some(f::luau_f_integerclamp::luau_f_integerclamp);
+    t[LBF::LBF_INTEGER_BAND as usize] = Some(f::luau_f_integerband::luau_f_integerband);
+    t[LBF::LBF_INTEGER_BOR as usize] = Some(f::luau_f_integerbor::luau_f_integerbor);
+    t[LBF::LBF_INTEGER_BNOT as usize] = Some(f::luau_f_integerbnot::luau_f_integerbnot);
+    t[LBF::LBF_INTEGER_BXOR as usize] = Some(f::luau_f_integerbxor::luau_f_integerbxor);
+    t[LBF::LBF_INTEGER_LT as usize] = Some(f::luau_f_integerlt::luau_f_integerlt);
+    t[LBF::LBF_INTEGER_LE as usize] = Some(f::luau_f_integerle::luau_f_integerle);
+    t[LBF::LBF_INTEGER_ULT as usize] = Some(f::luau_f_integerult::luau_f_integerult);
+    t[LBF::LBF_INTEGER_ULE as usize] = Some(f::luau_f_integerule::luau_f_integerule);
+    t[LBF::LBF_INTEGER_GT as usize] = Some(f::luau_f_integergt::luau_f_integergt);
+    t[LBF::LBF_INTEGER_GE as usize] = Some(f::luau_f_integerge::luau_f_integerge);
+    t[LBF::LBF_INTEGER_UGT as usize] = Some(f::luau_f_integerugt::luau_f_integerugt);
+    t[LBF::LBF_INTEGER_UGE as usize] = Some(f::luau_f_integeruge::luau_f_integeruge);
+    t[LBF::LBF_INTEGER_LSHIFT as usize] = Some(f::luau_f_integerlshift::luau_f_integerlshift);
+    t[LBF::LBF_INTEGER_RSHIFT as usize] = Some(f::luau_f_integerrshift::luau_f_integerrshift);
+    t[LBF::LBF_INTEGER_ARSHIFT as usize] = Some(f::luau_f_integerarshift::luau_f_integerarshift);
+    t[LBF::LBF_INTEGER_LROTATE as usize] = Some(f::luau_f_integerlrotate::luau_f_integerlrotate);
+    t[LBF::LBF_INTEGER_RROTATE as usize] = Some(f::luau_f_integerrrotate::luau_f_integerrrotate);
+    t[LBF::LBF_INTEGER_EXTRACT as usize] = Some(f::luau_f_integerextract::luau_f_integerextract);
+    t[LBF::LBF_INTEGER_BTEST as usize] = Some(f::luau_f_integerbtest::luau_f_integerbtest);
+    t[LBF::LBF_INTEGER_COUNTRZ as usize] = Some(f::luau_f_integercountrz::luau_f_integercountrz);
+    t[LBF::LBF_INTEGER_COUNTLZ as usize] = Some(f::luau_f_integercountlz::luau_f_integercountlz);
+    t[LBF::LBF_INTEGER_BSWAP as usize] = Some(f::luau_f_integerbswap::luau_f_integerbswap);
+    t[LBF::LBF_TABLE_CREATE as usize] = Some(f::luau_f_tablecreate::luau_f_tablecreate);
+    t[LBF::LBF_TABLE_CLEAR as usize] = Some(f::luau_f_tableclear::luau_f_tableclear);
 
-    t[I_MATH_ABS] = Some(crate::functions::luau_f_fast::luau_f_abs);
-    t[I_MATH_FLOOR] = Some(crate::functions::luau_f_fast::luau_f_floor);
-    t[I_MATH_MAX] = Some(crate::functions::luau_f_fast::luau_f_max);
-    t[I_MATH_MIN] = Some(crate::functions::luau_f_fast::luau_f_min);
-    t[I_MATH_SQRT] = Some(crate::functions::luau_f_fast::luau_f_sqrt);
-    t[I_STRING_BYTE] = Some(crate::functions::luau_f_fast::luau_f_byte);
-    t[I_STRING_LEN] = Some(crate::functions::luau_f_fast::luau_f_len);
-    t[I_STRING_SUB] = Some(crate::functions::luau_f_fast::luau_f_sub);
-    // Integer builtins. Upstream registers the whole LBF_INTEGER_* block
-    // (lbuiltins.cpp:2746-2782, table indices 93..129). Without it every
-    // integer fastcall falls through to luau_f_missing, which returns -1 and
-    // hands over to the VM -- but the JIT has *already* consumed the call
-    // instruction by then, so the result register is left holding whatever
-    // the previous instruction left there (observed: an uninitialised TValue
-    // that differs on every run). That is why integer.div under the JIT
-    // returned garbage instead of either a value or a proper error.
-    t[I_INTEGER_CREATE] = Some(crate::functions::luau_f_integercreate::luau_f_integercreate);
-    t[I_INTEGER_TONUMBER] = Some(crate::functions::luau_f_integertonumber::luau_f_integertonumber);
-    t[I_INTEGER_NEG] = Some(crate::functions::luau_f_integerneg::luau_f_integerneg);
-    t[I_INTEGER_ADD] = Some(crate::functions::luau_f_integeradd::luau_f_integeradd);
-    t[I_INTEGER_SUB] = Some(crate::functions::luau_f_integersub::luau_f_integersub);
-    t[I_INTEGER_MUL] = Some(crate::functions::luau_f_integermul::luau_f_integermul);
-    t[I_INTEGER_DIV] = Some(crate::functions::luau_f_integerdiv::luau_f_integerdiv);
-    t[I_INTEGER_MIN] = Some(crate::functions::luau_f_integermin::luau_f_integermin);
-    t[I_INTEGER_MAX] = Some(crate::functions::luau_f_integermax::luau_f_integermax);
-    t[I_INTEGER_REM] = Some(crate::functions::luau_f_integerrem::luau_f_integerrem);
-    t[I_INTEGER_IDIV] = Some(crate::functions::luau_f_integeridiv::luau_f_integeridiv);
-    t[I_INTEGER_UDIV] = Some(crate::functions::luau_f_integerudiv::luau_f_integerudiv);
-    t[I_INTEGER_UREM] = Some(crate::functions::luau_f_integerurem::luau_f_integerurem);
-    t[I_INTEGER_MOD] = Some(crate::functions::luau_f_integermod::luau_f_integermod);
-    t[I_INTEGER_CLAMP] = Some(crate::functions::luau_f_integerclamp::luau_f_integerclamp);
-    t[I_INTEGER_BAND] = Some(crate::functions::luau_f_integerband::luau_f_integerband);
-    t[I_INTEGER_BOR] = Some(crate::functions::luau_f_integerbor::luau_f_integerbor);
-    t[I_INTEGER_BNOT] = Some(crate::functions::luau_f_integerbnot::luau_f_integerbnot);
-    t[I_INTEGER_BXOR] = Some(crate::functions::luau_f_integerbxor::luau_f_integerbxor);
-    t[I_INTEGER_LT] = Some(crate::functions::luau_f_integerlt::luau_f_integerlt);
-    t[I_INTEGER_LE] = Some(crate::functions::luau_f_integerle::luau_f_integerle);
-    t[I_INTEGER_ULT] = Some(crate::functions::luau_f_integerult::luau_f_integerult);
-    t[I_INTEGER_ULE] = Some(crate::functions::luau_f_integerule::luau_f_integerule);
-    t[I_INTEGER_GT] = Some(crate::functions::luau_f_integergt::luau_f_integergt);
-    t[I_INTEGER_GE] = Some(crate::functions::luau_f_integerge::luau_f_integerge);
-    t[I_INTEGER_UGT] = Some(crate::functions::luau_f_integerugt::luau_f_integerugt);
-    t[I_INTEGER_UGE] = Some(crate::functions::luau_f_integeruge::luau_f_integeruge);
-    t[I_INTEGER_LSHIFT] = Some(crate::functions::luau_f_integerlshift::luau_f_integerlshift);
-    t[I_INTEGER_RSHIFT] = Some(crate::functions::luau_f_integerrshift::luau_f_integerrshift);
-    t[I_INTEGER_ARSHIFT] = Some(crate::functions::luau_f_integerarshift::luau_f_integerarshift);
-    t[I_INTEGER_LROTATE] = Some(crate::functions::luau_f_integerlrotate::luau_f_integerlrotate);
-    t[I_INTEGER_RROTATE] = Some(crate::functions::luau_f_integerrrotate::luau_f_integerrrotate);
-    t[I_INTEGER_EXTRACT] = Some(crate::functions::luau_f_integerextract::luau_f_integerextract);
-    t[I_INTEGER_BTEST] = Some(crate::functions::luau_f_integerbtest::luau_f_integerbtest);
-    t[I_INTEGER_COUNTRZ] = Some(crate::functions::luau_f_integercountrz::luau_f_integercountrz);
-    t[I_INTEGER_COUNTLZ] = Some(crate::functions::luau_f_integercountlz::luau_f_integercountlz);
-    t[I_INTEGER_BSWAP] = Some(crate::functions::luau_f_integerbswap::luau_f_integerbswap);
+    t[LBF::LBF_MATH_ACOS as usize] = Some(f::luau_f_acos::luau_f_acos);
+    t[LBF::LBF_MATH_ASIN as usize] = Some(f::luau_f_asin::luau_f_asin);
+    t[LBF::LBF_MATH_ATAN2 as usize] = Some(f::luau_f_atan_2::luau_f_atan_2);
+    t[LBF::LBF_MATH_ATAN as usize] = Some(f::luau_f_atan::luau_f_atan);
+    t[LBF::LBF_MATH_CEIL as usize] = Some(f::luau_f_ceil::luau_f_ceil);
+    t[LBF::LBF_MATH_COSH as usize] = Some(f::luau_f_cosh::luau_f_cosh);
+    t[LBF::LBF_MATH_COS as usize] = Some(f::luau_f_cos::luau_f_cos);
+    t[LBF::LBF_MATH_DEG as usize] = Some(f::luau_f_deg::luau_f_deg);
+    t[LBF::LBF_MATH_EXP as usize] = Some(f::luau_f_exp::luau_f_exp);
+    t[LBF::LBF_MATH_FMOD as usize] = Some(f::luau_f_fmod::luau_f_fmod);
+    t[LBF::LBF_MATH_FREXP as usize] = Some(f::luau_f_frexp::luau_f_frexp);
+    t[LBF::LBF_MATH_LDEXP as usize] = Some(f::luau_f_ldexp::luau_f_ldexp);
+    t[LBF::LBF_MATH_LOG10 as usize] = Some(f::luau_f_log_10::luau_f_log_10);
+    t[LBF::LBF_MATH_LOG as usize] = Some(f::luau_f_log::luau_f_log);
+    t[LBF::LBF_MATH_MODF as usize] = Some(f::luau_f_modf::luauF_modf);
+    t[LBF::LBF_MATH_POW as usize] = Some(f::luau_f_pow::luau_f_pow);
+    t[LBF::LBF_MATH_RAD as usize] = Some(f::luau_f_rad::luau_f_rad);
+    t[LBF::LBF_MATH_SINH as usize] = Some(f::luau_f_sinh::luau_f_sinh);
+    t[LBF::LBF_MATH_SIN as usize] = Some(f::luau_f_sin::luau_f_sin);
+    t[LBF::LBF_MATH_TANH as usize] = Some(f::luau_f_tanh::luau_f_tanh);
+    t[LBF::LBF_MATH_TAN as usize] = Some(f::luau_f_tan::luau_f_tan);
+    t[LBF::LBF_MATH_CLAMP as usize] = Some(f::luau_f_clamp::luau_f_clamp);
+    t[LBF::LBF_MATH_SIGN as usize] = Some(f::luau_f_sign::luau_f_sign);
+    t[LBF::LBF_MATH_ROUND as usize] = Some(f::luau_f_round::luau_f_round);
+    t[LBF::LBF_MATH_LERP as usize] = Some(f::luau_f_lerp::luau_f_lerp);
+    t[LBF::LBF_MATH_ISNAN as usize] = Some(f::luau_f_isnan::luau_f_isnan);
+    t[LBF::LBF_MATH_ISINF as usize] = Some(f::luau_f_isinf::luau_f_isinf);
+    t[LBF::LBF_MATH_ISFINITE as usize] = Some(f::luau_f_isfinite::luau_f_isfinite);
+    t[LBF::LBF_BIT32_ARSHIFT as usize] = Some(f::luau_f_arshift::luau_f_arshift);
+    t[LBF::LBF_BIT32_BAND as usize] = Some(f::luau_f_band::luau_f_band);
+    t[LBF::LBF_BIT32_BNOT as usize] = Some(f::luau_f_bnot::luau_f_bnot);
+    t[LBF::LBF_BIT32_BOR as usize] = Some(f::luau_f_bor::luau_f_bor);
+    t[LBF::LBF_BIT32_BXOR as usize] = Some(f::luau_f_bxor::luau_f_bxor);
+    t[LBF::LBF_BIT32_BTEST as usize] = Some(f::luau_f_btest::luau_f_btest);
+    t[LBF::LBF_BIT32_EXTRACT as usize] = Some(f::luau_f_extract::luauF_extract);
+    t[LBF::LBF_BIT32_LROTATE as usize] = Some(f::luau_f_lrotate::luau_f_lrotate);
+    t[LBF::LBF_BIT32_LSHIFT as usize] = Some(f::luau_f_lshift::luau_f_lshift);
+    t[LBF::LBF_BIT32_REPLACE as usize] = Some(f::luau_f_replace::luau_f_replace);
+    t[LBF::LBF_BIT32_RROTATE as usize] = Some(f::luau_f_rrotate::luau_f_rrotate);
+    t[LBF::LBF_BIT32_RSHIFT as usize] = Some(f::luau_f_rshift::luau_f_rshift);
+    t[LBF::LBF_BIT32_COUNTLZ as usize] = Some(f::luau_f_countlz::luau_f_countlz);
+    t[LBF::LBF_BIT32_COUNTRZ as usize] = Some(f::luau_f_countrz::luau_f_countrz);
+    t[LBF::LBF_BIT32_EXTRACTK as usize] = Some(f::luau_f_extractk::luau_f_extractk);
+    t[LBF::LBF_BIT32_BYTESWAP as usize] = Some(f::luau_f_byteswap::luau_f_byteswap);
+    t[LBF::LBF_STRING_CHAR as usize] = Some(f::luau_f_char::luau_f_char);
+    t[LBF::LBF_TABLE_INSERT as usize] = Some(f::luau_f_tinsert::luau_f_tinsert);
+    t[LBF::LBF_TABLE_UNPACK as usize] = Some(f::luau_f_tunpack::luau_f_tunpack);
+    t[LBF::LBF_SELECT_VARARG as usize] = Some(f::luau_f_select::luau_f_select);
+    t[LBF::LBF_VECTOR_MAGNITUDE as usize] = Some(f::luau_f_vectormagnitude::luau_f_vectormagnitude);
+    t[LBF::LBF_VECTOR_NORMALIZE as usize] = Some(f::luau_f_vectornormalize::luau_f_vectornormalize);
+    t[LBF::LBF_VECTOR_CROSS as usize] = Some(f::luau_f_vectorcross::luau_f_vectorcross);
+    t[LBF::LBF_VECTOR_DOT as usize] = Some(f::luau_f_vectordot::luau_f_vectordot);
+    t[LBF::LBF_VECTOR_FLOOR as usize] = Some(f::luau_f_vectorfloor::luau_f_vectorfloor);
+    t[LBF::LBF_VECTOR_CEIL as usize] = Some(f::luau_f_vectorceil::luau_f_vectorceil);
+    t[LBF::LBF_VECTOR_ABS as usize] = Some(f::luau_f_vectorabs::luau_f_vectorabs);
+    t[LBF::LBF_VECTOR_SIGN as usize] = Some(f::luau_f_vectorsign::luau_f_vectorsign);
+    t[LBF::LBF_VECTOR_CLAMP as usize] = Some(f::luau_f_vectorclamp::luau_f_vectorclamp);
+    t[LBF::LBF_VECTOR_MIN as usize] = Some(f::luau_f_vectormin::luauF_vectormin);
+    t[LBF::LBF_VECTOR_MAX as usize] = Some(f::luau_f_vectormax::luau_f_vectormax);
+    t[LBF::LBF_VECTOR_LERP as usize] = Some(f::luau_f_vectorlerp::luau_f_vectorlerp);
 
-    t[I_RAWEQUAL] = Some(crate::functions::luau_f_fast::luau_f_rawequal);
-    t[I_RAWLEN] = Some(crate::functions::luau_f_fast::luau_f_rawlen);
-    t[I_VECTOR] = Some(crate::functions::luau_f_vector::luau_f_vector);
-    t[I_TYPE] = Some(crate::functions::luau_f_type::luau_f_type);
-    t[I_TYPEOF] = Some(crate::functions::luau_f_typeof::luau_f_typeof);
-    t[I_RAWGET] = Some(crate::functions::luau_f_rawget::luau_f_rawget);
-    t[I_RAWSET] = Some(crate::functions::luau_f_rawset::luau_f_rawset);
-    t[I_GETMETATABLE] = Some(crate::functions::luau_f_getmetatable::luau_f_getmetatable);
-    t[I_SETMETATABLE] = Some(crate::functions::luau_f_setmetatable::luau_f_setmetatable);
-    t[I_TONUMBER] = Some(crate::functions::luau_f_tonumber::luau_f_tonumber);
-    t[I_TOSTRING] = Some(crate::functions::luau_f_tostring::luau_f_tostring);
-    t[I_ASSERT] = Some(crate::functions::luau_f_assert::luau_f_assert);
 
-    t[I_TABLE_CREATE] = Some(crate::functions::luau_f_tablecreate::luau_f_tablecreate);
-    t[I_TABLE_CLEAR] = Some(crate::functions::luau_f_tableclear::luau_f_tableclear);
-
+    t[LBF::LBF_BUFFER_READI8 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<i8>);
+    t[LBF::LBF_BUFFER_READU8 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<u8>);
+    t[LBF::LBF_BUFFER_WRITEU8 as usize] = Some(f::luau_f_writeinteger::luauF_writeinteger::<u8>);
+    t[LBF::LBF_BUFFER_READI16 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<i16>);
+    t[LBF::LBF_BUFFER_READU16 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<u16>);
+    t[LBF::LBF_BUFFER_WRITEU16 as usize] = Some(f::luau_f_writeinteger::luauF_writeinteger::<u16>);
+    t[LBF::LBF_BUFFER_READI32 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<i32>);
+    t[LBF::LBF_BUFFER_READU32 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<u32>);
+    t[LBF::LBF_BUFFER_WRITEU32 as usize] = Some(f::luau_f_writeinteger::luauF_writeinteger::<u32>);
+    t[LBF::LBF_BUFFER_READF32 as usize] = Some(f::luau_f_readfp::luau_f_readfp::<f32>);
+    t[LBF::LBF_BUFFER_WRITEF32 as usize] = Some(f::luau_f_writefp::luau_f_writefp::<f32>);
+    t[LBF::LBF_BUFFER_READF64 as usize] = Some(f::luau_f_readfp::luau_f_readfp::<f64>);
+    t[LBF::LBF_BUFFER_WRITEF64 as usize] = Some(f::luau_f_writefp::luau_f_writefp::<f64>);
+    t[LBF::LBF_BUFFER_READINTEGER as usize] =
+        Some(f::luau_f_bufferreadlong::luauF_bufferreadlong);
+    t[LBF::LBF_BUFFER_WRITEINTEGER as usize] =
+        Some(f::luau_f_bufferwritelong::luau_f_bufferwritelong);
     t
 };

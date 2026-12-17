@@ -371,6 +371,7 @@ pub fn analyze_bytecode_types(function: &mut IrFunction, host_hooks: &HostIrHook
                     refine_reg_type(bc_type_info, ra as u8, i, bc_type.result);
                     i += skip;
                 }
+                LuauOpcode::LOP_FASTPCALL => {}
                 LuauOpcode::LOP_FORNPREP => {
                     let ra = LUAU_INSN_A(insn) as usize;
                     reg_tags[ra] = LBC_TYPE_NUMBER.0 as u8;

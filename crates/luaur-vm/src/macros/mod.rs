@@ -129,6 +129,7 @@ pub mod lua_c_white;
 pub mod lua_callinfo_handle;
 pub mod lua_callinfo_native;
 pub mod lua_callinfo_opyield;
+pub mod lua_callinfo_pcall;
 pub mod lua_callinfo_return;
 pub mod lua_classlibname;
 pub mod lua_colibname;

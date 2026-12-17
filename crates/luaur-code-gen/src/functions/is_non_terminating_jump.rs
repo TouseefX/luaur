@@ -11,6 +11,7 @@ pub fn is_non_terminating_jump(cmd: IrCmd) -> bool {
         | IrCmd::CHECK_READONLY
         | IrCmd::CHECK_NO_METATABLE
         | IrCmd::CHECK_SAFE_ENV
+        | IrCmd::CHECK_YIELDABLE
         | IrCmd::CHECK_ARRAY_SIZE
         | IrCmd::CHECK_SLOT_MATCH
         | IrCmd::CHECK_NODE_NO_NEXT

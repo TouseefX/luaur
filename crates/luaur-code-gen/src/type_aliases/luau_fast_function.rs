@@ -4,7 +4,7 @@ use luaur_vm::type_aliases::t_value::TValue;
 
 #[allow(non_camel_case_types)]
 pub type luau_fast_function = Option<
-    unsafe extern "C" fn(
+    unsafe extern "C-unwind" fn(
         L: *mut lua_State,
         res: StkId,
         arg0: *mut TValue,

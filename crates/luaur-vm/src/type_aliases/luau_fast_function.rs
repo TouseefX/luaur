@@ -3,7 +3,7 @@ use crate::type_aliases::t_value::TValue;
 
 #[allow(non_camel_case_types)]
 pub type luau_FastFunction = Option<
-    unsafe fn(
+    unsafe extern "C-unwind" fn(
         L: *mut crate::type_aliases::lua_state::lua_State,
         res: StkId,
         arg0: *mut TValue,

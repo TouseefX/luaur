@@ -7,7 +7,7 @@ use crate::type_aliases::t_value::TValue;
 use core::ffi::c_int;
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_frexp(
+pub unsafe extern "C-unwind" fn luau_f_frexp(
     _L: *mut LuaState,
     res: StkId,
     arg0: *mut TValue,

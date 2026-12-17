@@ -8,7 +8,7 @@ extern "system" {
     fn RtlDeleteFunctionTable(function_table: *mut core::ffi::c_void) -> i32;
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "android"))]
 extern "C" {
     fn __deregister_frame(begin: *const core::ffi::c_void);
 }
@@ -27,7 +27,7 @@ pub unsafe extern "C" fn destroy_block_unwind_info(
         }
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "android"))]
     {
         if CODEGEN_TARGET_X64 || CODEGEN_TARGET_A64 {
             unsafe {

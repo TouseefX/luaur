@@ -244,8 +244,17 @@ pub struct NativeContext {
         Option<unsafe extern "C-unwind" fn(L: *mut lua_State, res: StkId, id: c_uint, pc: c_uint)>,
 
     pub callFallback: Option<
-        unsafe extern "C" fn(
+        unsafe extern "C-unwind" fn(
             L: *mut lua_State,
+            ra: StkId,
+            argtop: StkId,
+            nresults: c_int,
+        ) -> *mut core::ffi::c_void,
+    >,
+    pub fastPcallSetup: Option<
+        unsafe extern "C-unwind" fn(
+            L: *mut lua_State,
+            pfid: c_int,
             ra: StkId,
             argtop: StkId,
             nresults: c_int,

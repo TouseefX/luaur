@@ -40,7 +40,7 @@ pub unsafe fn luau_callhook(L: *mut lua_State, hook: LuaHook, userdata: *mut cor
     // luaD_checkstack in case it fails to reallocate stack
     let oldsavedpc = (*(*L).ci).savedpc;
 
-    if !(*(*L).ci).savedpc.is_null() {
+    if (*cl).isC == 0 && !(*(*L).ci).savedpc.is_null() {
         let code_end = {
             let l = &(*cl).inner.l;
             (*l.p).code.add((*l.p).sizecode as usize)

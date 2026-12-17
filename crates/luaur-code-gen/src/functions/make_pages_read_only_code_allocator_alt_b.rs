@@ -2,15 +2,6 @@ use crate::macros::codegen_assert::CODEGEN_ASSERT;
 use crate::records::code_allocator::CodeAllocator;
 use core::ffi::{c_int, c_void};
 
-#[cfg(target_os = "linux")]
-use core::arch::asm;
-
-#[cfg(target_os = "macos")]
-use core::arch::asm;
-
-#[cfg(target_os = "freebsd")]
-use core::arch::asm;
-
 #[allow(non_snake_case)]
 pub fn make_pages_read_only_mut(mem: *mut u8, size: usize) -> bool {
     CODEGEN_ASSERT!(CodeAllocator::align_to_page_size(mem as usize) == mem as usize);

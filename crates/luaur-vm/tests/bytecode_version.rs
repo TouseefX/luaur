@@ -13,6 +13,10 @@ use std::ffi::CString;
 
 use luaur_vm::functions::lua_close::lua_close;
 use luaur_vm::functions::lua_l_newstate::lua_l_newstate;
+use luaur_vm::functions::lua_l_openlibs::lua_l_openlibs;
+use luaur_vm::functions::lua_l_sandbox::lua_l_sandbox;
+use luaur_vm::functions::lua_l_sandboxthread::lua_l_sandboxthread;
+use luaur_vm::functions::lua_pcall::lua_pcall;
 use luaur_vm::functions::luau_load::luau_load;
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -63,4 +67,57 @@ fn loads_upstream_version_13_with_nested_protos() {
 #[test]
 fn loads_upstream_version_14_with_nested_protos() {
     assert_loads("c3_mix.v14.bc");
+}
+
+/// Load and execute an upstream bytecode blob (including v14 `LOP_FASTPCALL`).
+fn assert_executes(name: &str) {
+    let blob = fixture(name);
+    assert!(!blob.is_empty(), "{name} is empty");
+
+    unsafe {
+        let l = lua_l_newstate();
+        assert!(!l.is_null(), "luaL_newstate failed");
+        lua_l_openlibs(l);
+        lua_l_sandbox(l);
+        lua_l_sandboxthread(l);
+
+        let chunk = CString::new(name).unwrap();
+        let rc = luau_load(
+            l,
+            chunk.as_ptr(),
+            blob.as_ptr() as *const core::ffi::c_char,
+            blob.len(),
+            0,
+        );
+        assert_eq!(rc, 0, "luau_load rejected {name} (version {})", blob[0]);
+
+        let status = lua_pcall(l, 0, 0, 0);
+        assert_eq!(
+            status, 0,
+            "executing {name} (version {}) failed with status {status}",
+            blob[0]
+        );
+
+        lua_close(l);
+    }
+}
+
+#[test]
+fn executes_upstream_version_14_pcall() {
+    assert_executes("c1_pcall.v14.bc");
+}
+
+#[test]
+fn executes_upstream_version_14_mix() {
+    assert_executes("c3_mix.v14.bc");
+}
+
+#[test]
+fn executes_upstream_version_13_pcall() {
+    assert_executes("c1_pcall.v13.bc");
+}
+
+#[test]
+fn executes_upstream_version_13_mix() {
+    assert_executes("c3_mix.v13.bc");
 }

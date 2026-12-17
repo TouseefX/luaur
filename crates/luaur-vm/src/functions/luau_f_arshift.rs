@@ -8,7 +8,7 @@ use crate::type_aliases::stk_id::StkId;
 use crate::type_aliases::t_value::TValue;
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_arshift(
+pub unsafe extern "C-unwind" fn luau_f_arshift(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -29,8 +29,8 @@ pub unsafe fn luau_f_arshift(
         if (s as u32) < 32 {
             // note: technically right shift of negative values is UB, but this behavior is getting defined in C++20 and all compilers do the right
             // (shift) thing.
-            // In Rust, arithmetic right shift is performed on signed integers.
-            let r = (u as i32) >> s;
+            // In Rust, arithmetic right shift is performed on signed integers, then reinterpreted as u32.
+            let r = ((u as i32) >> s) as u32;
 
             setnvalue!(res, r as f64);
             return 1;

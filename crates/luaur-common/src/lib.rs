@@ -343,8 +343,8 @@ pub mod FFlag {
     // bytecode version 13 writes.
     crate::LUAU_FASTFLAGVARIABLE!(LuauCompileRefactorFeedback);
     // Bytecode/src/BytecodeBuilder.cpp
-    // Gates LOP_FASTPCALL, which is what makes the compiler emit version 14.
-    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileFastpcall);
+    // Gates LOP_FASTPCALL (enabled by default as of upstream Luau release/750).
+    crate::LUAU_FASTFLAGVARIABLE!(LuauCompileFastpcall, true);
     // Ast/src/PrettyPrinter.cpp
     crate::LUAU_FASTFLAGVARIABLE!(LuauErrorTolerantPrettyPrinting);
     // Analysis/src/TypeInfer.cpp

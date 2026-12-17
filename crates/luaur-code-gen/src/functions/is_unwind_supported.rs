@@ -37,7 +37,7 @@ pub fn is_unwind_supported() -> bool {
     }
 
     #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
+        any(target_os = "linux", target_os = "macos", target_os = "android"),
         any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64"),
         not(target_os = "windows"),
         not(all(target_os = "macos", target_arch = "aarch64"))
@@ -53,7 +53,7 @@ pub fn is_unwind_supported() -> bool {
         ),
         all(target_os = "macos", target_arch = "aarch64"),
         all(
-            any(target_os = "linux", target_os = "macos"),
+            any(target_os = "linux", target_os = "macos", target_os = "android"),
             any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64"),
             not(all(target_os = "macos", target_arch = "aarch64"))
         )

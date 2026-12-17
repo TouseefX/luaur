@@ -17,9 +17,9 @@ const fn reg(kind: KindA64, index: u8) -> RegisterA64 {
 const X0: RegisterA64 = reg(KindA64::x, 0);
 const X1: RegisterA64 = reg(KindA64::x, 1);
 const X2: RegisterA64 = reg(KindA64::x, 2);
-const R_CONSTANTS: RegisterA64 = reg(KindA64::x, 23);
+const R_CONSTANTS: RegisterA64 = reg(KindA64::x, 22);
+const R_CLOSURE: RegisterA64 = reg(KindA64::x, 23);
 const R_CODE: RegisterA64 = reg(KindA64::x, 24);
-const R_CLOSURE: RegisterA64 = reg(KindA64::x, 25);
 
 fn mem(base: RegisterA64, data: i32) -> AddressA64 {
     AddressA64 {

@@ -16,8 +16,14 @@ use std::sync::Mutex;
 /// `std::vector<ThreadContext*>`. The raw pointers reference thread-owned
 /// `ThreadContext`s exactly as the C++ vector does; wrapped so `Send` holds
 /// for the `Mutex`-guarded state.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct ThreadPtr(pub(crate) *mut ThreadContext);
+
+impl Default for ThreadPtr {
+    fn default() -> Self {
+        Self(core::ptr::null_mut())
+    }
+}
 
 // Safety: mirrors the C++ `GlobalContext`, where the same `ThreadContext*`
 // pointers are shared across threads under the protection of `context.mutex`.

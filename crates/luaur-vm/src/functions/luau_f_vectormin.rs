@@ -7,7 +7,7 @@ use crate::type_aliases::stk_id::StkId;
 use crate::type_aliases::t_value::TValue;
 
 #[allow(non_snake_case)]
-pub unsafe fn luauF_vectormin(
+pub unsafe extern "C-unwind" fn luauF_vectormin(
     _L: *mut LuaState,
     res: StkId,
     arg0: *mut TValue,

@@ -5,6 +5,7 @@ use crate::records::builtin_info::BuiltinInfo;
 use crate::records::compiler::Compiler;
 use crate::records::reg_scope::RegScope;
 use luaur_ast::records::ast_expr_call::AstExprCall;
+use luaur_ast::records::ast_expr_global::AstExprGlobal;
 use luaur_ast::records::ast_expr_index_name::AstExprIndexName;
 use luaur_ast::records::ast_node::AstNode;
 use luaur_bytecode::methods::bytecode_builder_get_string_hash::bytecode_builder_get_string_hash;
@@ -206,6 +207,25 @@ impl Compiler {
                 }
             }
 
+            // Optimization: pcall/xpcall functions have a special fastcall instruction
+            let mut fast_pcall_id: i32 = -1;
+            if luaur_common::FFlag::LuauCompileFastpcall.get()
+                && self.options.optimization_level >= 1
+                && !expr_ref.self_
+                && bfid < 0
+            {
+                let g = luaur_ast::rtti::ast_node_as::<AstExprGlobal>(expr_ref.func as *mut AstNode);
+                if !g.is_null() && self.can_import(g) {
+                    if (*g).name.operator_eq_c_char(c"pcall".as_ptr()) && expr_ref.args.size >= 1 {
+                        fast_pcall_id = 0;
+                    } else if (*g).name.operator_eq_c_char(c"xpcall".as_ptr())
+                        && expr_ref.args.size >= 2
+                    {
+                        fast_pcall_id = 1;
+                    }
+                }
+            }
+
             if expr_ref.self_ {
                 let fi =
                     luaur_ast::rtti::ast_node_as::<AstExprIndexName>(expr_ref.func as *mut AstNode);
@@ -217,7 +237,7 @@ impl Compiler {
                     selfreg = regs;
                     self.compile_expr_temp_top((*fi).expr, selfreg);
                 }
-            } else if bfid < 0 {
+            } else if bfid < 0 && fast_pcall_id < 0 {
                 self.compile_expr_temp_top(expr_ref.func, regs);
             }
 
@@ -255,9 +275,19 @@ impl Compiler {
                     LuauBytecodeType(4),
                     2,
                 );
-            } else if bfid >= 0 {
+            } else if bfid >= 0 || fast_pcall_id >= 0 {
                 let fastcall_label = (*self.bytecode).emit_label();
-                (*self.bytecode).emit_abc(LuauOpcode::LOP_FASTCALL, bfid as u8, 0, 0);
+                if fast_pcall_id >= 0 {
+                    let explicit_args = (expr_ref.args.size - usize::from(mult_call)) as u8;
+                    (*self.bytecode).emit_abc(
+                        LuauOpcode::LOP_FASTPCALL,
+                        fast_pcall_id as u8,
+                        explicit_args,
+                        0,
+                    );
+                } else {
+                    (*self.bytecode).emit_abc(LuauOpcode::LOP_FASTCALL, bfid as u8, 0, 0);
+                }
                 self.compile_expr_temp(expr_ref.func, regs);
                 let call_label = (*self.bytecode).emit_label();
                 (*self.bytecode).patch_skip_c(fastcall_label, call_label);
@@ -268,6 +298,7 @@ impl Compiler {
             // not the depth-0 main chunk. The port had a stray null-check instead of the depth test.
             if luaur_common::FFlag::LuauEmitCallFeedback.get()
                 && bfid < 0
+                && fast_pcall_id < 0
                 && (*self.current_function).function_depth != 0
                 && !mult_call
                 && !mult_ret

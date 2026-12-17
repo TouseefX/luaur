@@ -26,6 +26,12 @@ pub unsafe fn atomic(l: *mut lua_State) -> usize {
     LUAU_ASSERT!(!crate::iswhite!((*g).mainthread as *mut GCObject));
     markobject!(g, l);
     markmt(g);
+    if !(*g).builtinPcall.is_null() {
+        markobject!(g, (*g).builtinPcall);
+    }
+    if !(*g).builtinXpcall.is_null() {
+        markobject!(g, (*g).builtinXpcall);
+    }
     work += propagateall(g);
 
     (*g).gray = (*g).grayagain;

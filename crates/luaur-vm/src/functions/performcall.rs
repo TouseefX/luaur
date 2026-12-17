@@ -1,9 +1,11 @@
 use crate::functions::lua_c_barrierback::lua_c_barrierback;
 use crate::functions::luau_execute::luau_execute;
 use crate::functions::luau_precall::luau_precall;
+use crate::functions::resume_continue::resume_continue;
 use crate::macros::isblack::isblack;
 use crate::macros::lua_callinfo_return::LUA_CALLINFO_RETURN;
 use crate::macros::pcrlua::PCRLUA;
+use crate::macros::saveci::saveci;
 use crate::macros::scheduled_reentry::SCHEDULED_REENTRY;
 use crate::records::gc_object::GCObject;
 use crate::type_aliases::lua_state::lua_State;
@@ -30,7 +32,14 @@ pub unsafe fn performcall(
         if preparereentry {
             (*l).status = SCHEDULED_REENTRY as u8;
         } else {
+            let basecioffset = saveci!(l, (*l).ci.sub(1));
+
             luau_execute(l);
+
+            // process continuations up to the caller frame
+            // this is needed because even when 'preparereentry' is false, current thread might be yieldable
+            // in that case, luau_execute might exit with unfinished C continuation frames (e.g. pcall)
+            resume_continue(l, basecioffset);
         }
 
         if !oldactive {

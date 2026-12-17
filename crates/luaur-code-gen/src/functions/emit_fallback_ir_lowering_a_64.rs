@@ -19,9 +19,9 @@ const X3: RegisterA64 = reg(KindA64::x, 3);
 const X4: RegisterA64 = reg(KindA64::x, 4);
 const R_STATE: RegisterA64 = reg(KindA64::x, 19);
 const R_NATIVE_CONTEXT: RegisterA64 = reg(KindA64::x, 20);
-const R_BASE: RegisterA64 = reg(KindA64::x, 22);
-const R_CONSTANTS: RegisterA64 = reg(KindA64::x, 23);
+const R_CONSTANTS: RegisterA64 = reg(KindA64::x, 22);
 const R_CODE: RegisterA64 = reg(KindA64::x, 24);
+const R_BASE: RegisterA64 = reg(KindA64::x, 25);
 
 const SIZEOF_INSTRUCTION: usize = 4;
 

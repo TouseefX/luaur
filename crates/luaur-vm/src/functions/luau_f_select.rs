@@ -12,7 +12,7 @@ use crate::type_aliases::stk_id::StkId;
 use crate::type_aliases::t_value::TValue;
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_select(
+pub unsafe extern "C-unwind" fn luau_f_select(
     l: *mut LuaState,
     res: StkId,
     arg0: *mut TValue,
@@ -30,7 +30,7 @@ pub unsafe fn luau_f_select(
             let i = nvalue!(arg0) as i32;
 
             if ((i - 1) as u32) < (n as u32) {
-                setobj_2_s!(l, res, (*l).base.add((n - (i - 1)) as usize - 1));
+                setobj_2_s!(l, res, (*l).base.sub(n as usize).add((i - 1) as usize));
                 return 1;
             }
         } else if ttisstring!(arg0) && *svalue!(arg0) == b'#' as core::ffi::c_char {

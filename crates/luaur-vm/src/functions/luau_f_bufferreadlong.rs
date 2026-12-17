@@ -12,7 +12,7 @@ use crate::type_aliases::stk_id::StkId;
 use crate::type_aliases::t_value::TValue;
 
 #[allow(non_snake_case)]
-pub unsafe fn luauF_bufferreadlong(
+pub unsafe extern "C-unwind" fn luauF_bufferreadlong(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,

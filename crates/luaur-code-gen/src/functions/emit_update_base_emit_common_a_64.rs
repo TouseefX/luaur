@@ -13,7 +13,7 @@ const fn reg(kind: KindA64, index: u8) -> RegisterA64 {
 }
 
 const R_STATE: RegisterA64 = reg(KindA64::x, 19);
-const R_BASE: RegisterA64 = reg(KindA64::x, 22);
+const R_BASE: RegisterA64 = reg(KindA64::x, 25);
 
 fn mem(base: RegisterA64, data: i32) -> AddressA64 {
     AddressA64 {

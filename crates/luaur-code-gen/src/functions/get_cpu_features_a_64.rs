@@ -49,5 +49,32 @@ pub fn get_cpu_features_a_64() -> u32 {
         }
     }
 
+    #[cfg(all(
+        target_arch = "aarch64",
+        any(target_os = "linux", target_os = "android")
+    ))]
+    {
+        // Linux & Android (bionic API 18+) expose ARM64 hardware capabilities via
+        // `getauxval(AT_HWCAP)`. Bit positions are part of the stable Linux
+        // aarch64 uapi (`asm/hwcap.h`):
+        //   AT_HWCAP    = 16
+        //   HWCAP_ASIMD = 1 << 1
+        //   HWCAP_JSCVT = 1 << 13
+        extern "C" {
+            fn getauxval(kind: core::ffi::c_ulong) -> core::ffi::c_ulong;
+        }
+        const AT_HWCAP: core::ffi::c_ulong = 16;
+        const HWCAP_ASIMD: core::ffi::c_ulong = 1 << 1;
+        const HWCAP_JSCVT: core::ffi::c_ulong = 1 << 13;
+
+        let hwcap = unsafe { getauxval(AT_HWCAP) };
+        if (hwcap & HWCAP_ASIMD) != 0 {
+            result |= FeaturesA64::Feature_AdvSIMD as u32;
+        }
+        if (hwcap & HWCAP_JSCVT) != 0 {
+            result |= FeaturesA64::Feature_JSCVT as u32;
+        }
+    }
+
     result
 }

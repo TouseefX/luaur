@@ -134,6 +134,12 @@ pub fn visit_vm_reg_defs_uses_t_ir_function_ir_inst(
             visitor.def_range(ra, function.int_op(op_c(inst.clone())));
         }
 
+        IrCmd::INVOKE_FASTPCALL => {
+            let ra = vm_reg_op(op_a(inst));
+            visitor.use_range(ra + 1, function.int_op(op_c(inst.clone())));
+            visitor.def_range(ra, function.int_op(op_d(inst.clone())));
+        }
+
         IrCmd::RETURN => {
             visitor.use_range(vm_reg_op(op_a(inst)), function.int_op(op_b(inst.clone())));
         }

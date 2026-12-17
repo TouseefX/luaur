@@ -510,6 +510,12 @@ impl<'a> BytecodeGraphParser<'a> {
                     self.add_imm_input_bc_inst_i32(node, LUAU_INSN_C(insn) as i32);
                 }
 
+                LuauOpcode::LOP_FASTPCALL => {
+                    self.add_imm_input_bc_inst_i32(node, LUAU_INSN_A(insn) as i32);
+                    self.add_imm_input_bc_inst_i32(node, LUAU_INSN_B(insn) as i32);
+                    self.add_imm_input_bc_inst_i32(node, LUAU_INSN_C(insn) as i32);
+                }
+
                 LuauOpcode::LOP_FASTCALL1 => {
                     self.add_imm_input_bc_inst_i32(node, LUAU_INSN_A(insn) as i32);
                     self.add_vm_reg_input(node, LUAU_INSN_B(insn) as u8);

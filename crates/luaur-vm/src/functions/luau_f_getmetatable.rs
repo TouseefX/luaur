@@ -16,7 +16,7 @@ use crate::type_aliases::t_value::TValue;
 use crate::type_aliases::tms::TMS;
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_getmetatable(
+pub unsafe extern "C-unwind" fn luau_f_getmetatable(
     L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,

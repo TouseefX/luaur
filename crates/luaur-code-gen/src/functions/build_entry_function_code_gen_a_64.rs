@@ -19,16 +19,68 @@ fn mem(base: RegisterA64, data: i32) -> AddressA64 {
     }
 }
 
-trait UnwindBuilderExt {
-    fn start_function(&mut self);
-    fn prologue_a_64(&mut self, prologue_size: u32, stack_size: u32, regs: &[RegisterA64]);
-    fn finish_function(&mut self, begin_offset: u32, end_offset: u32);
+#[cfg(target_os = "windows")]
+fn unwind_start_function(unwind: &mut UnwindBuilder) {
+    unsafe {
+        (&mut *(unwind as *mut UnwindBuilder)
+            .cast::<crate::records::unwind_builder_win::UnwindBuilderWin>())
+            .start_function();
+    }
 }
 
-impl UnwindBuilderExt for UnwindBuilder {
-    fn start_function(&mut self) {}
-    fn prologue_a_64(&mut self, _prologue_size: u32, _stack_size: u32, _regs: &[RegisterA64]) {}
-    fn finish_function(&mut self, _begin_offset: u32, _end_offset: u32) {}
+#[cfg(not(target_os = "windows"))]
+fn unwind_start_function(unwind: &mut UnwindBuilder) {
+    unsafe {
+        (&mut *(unwind as *mut UnwindBuilder)
+            .cast::<crate::records::unwind_builder_dwarf_2::UnwindBuilderDwarf2>())
+            .start_function();
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn unwind_prologue_a_64(
+    unwind: &mut UnwindBuilder,
+    prologue_size: u32,
+    stack_size: u32,
+    regs: &[RegisterA64],
+) {
+    unsafe {
+        (&mut *(unwind as *mut UnwindBuilder)
+            .cast::<crate::records::unwind_builder_win::UnwindBuilderWin>())
+            .prologue_a_64(prologue_size, stack_size, regs);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn unwind_prologue_a_64(
+    unwind: &mut UnwindBuilder,
+    prologue_size: u32,
+    stack_size: u32,
+    regs: &[RegisterA64],
+) {
+    unsafe {
+        (&mut *(unwind as *mut UnwindBuilder)
+            .cast::<crate::records::unwind_builder_dwarf_2::UnwindBuilderDwarf2>())
+            .prologue_a_64(prologue_size, stack_size, regs);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn unwind_finish_function(unwind: &mut UnwindBuilder, begin_offset: u32, end_offset: u32) {
+    unsafe {
+        (&mut *(unwind as *mut UnwindBuilder)
+            .cast::<crate::records::unwind_builder_win::UnwindBuilderWin>())
+            .finish_function(begin_offset, end_offset);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn unwind_finish_function(unwind: &mut UnwindBuilder, begin_offset: u32, end_offset: u32) {
+    unsafe {
+        (&mut *(unwind as *mut UnwindBuilder)
+            .cast::<crate::records::unwind_builder_dwarf_2::UnwindBuilderDwarf2>())
+            .finish_function(begin_offset, end_offset);
+    }
 }
 
 const SP: RegisterA64 = RegisterA64 {
@@ -67,7 +119,10 @@ const X30: RegisterA64 = RegisterA64 {
     bits: (30 << 3) | 2,
 };
 
-const K_STACK_SIZE: u16 = 128;
+// Matches upstream EmitCommonA64.h:
+// 9 saved regs (72B) + 8B temp slot (sTemporary = [sp, #72]) + 22 spill slots
+// (sSpillArea = [sp, #80..#256]) = 256 bytes (16-byte aligned).
+const K_STACK_SIZE: u16 = 256;
 
 pub fn build_entry_function_assembly_builder_a_64_unwind_builder(
     build: &mut AssemblyBuilderA64,
@@ -92,13 +147,16 @@ pub fn build_entry_function_assembly_builder_a_64_unwind_builder(
     let prologue_size =
         build.get_label_offset(&locations.prologueEnd) - build.get_label_offset(&locations.start);
 
+    // Must match upstream EmitCommonA64.h & IrLoweringA64 register convention:
+    //   rState = x19, rNativeContext = x20, rGlobalState = x21,
+    //   rConstants = x22, rClosure = x23, rCode = x24, rBase = x25.
     let r_state = X19;
     let r_native_context = X20;
     let r_global_state = X21;
-    let r_base = X22;
-    let r_constants = X23;
+    let r_constants = X22;
+    let r_closure = X23;
     let r_code = X24;
-    let r_closure = X25;
+    let r_base = X25;
 
     build.mov_register_a_64_register_a_64(r_state, X0);
     build.mov_register_a_64_register_a_64(r_native_context, X3);
@@ -147,13 +205,14 @@ pub fn build_entry_function_assembly_builder_a_64_unwind_builder(
 
     build.ret();
 
-    unwind.start_function();
-    unwind.prologue_a_64(
+    unwind_start_function(unwind);
+    unwind_prologue_a_64(
+        unwind,
         prologue_size as u32,
         K_STACK_SIZE as u32,
         &[X29, X30, X19, X20, X21, X22, X23, X24, X25],
     );
-    unwind.finish_function(build.get_label_offset(&locations.start), 0xffffffff);
+    unwind_finish_function(unwind, build.get_label_offset(&locations.start), 0xffffffff);
 
     locations
 }

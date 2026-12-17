@@ -23,8 +23,8 @@ const X2: RegisterA64 = reg(KindA64::x, 2);
 const W0: RegisterA64 = reg(KindA64::w, 0);
 const W1: RegisterA64 = reg(KindA64::w, 1);
 const R_STATE: RegisterA64 = reg(KindA64::x, 19);
-const R_BASE: RegisterA64 = reg(KindA64::x, 22);
 const R_CODE: RegisterA64 = reg(KindA64::x, 24);
+const R_BASE: RegisterA64 = reg(KindA64::x, 25);
 
 const SIZEOF_INSTRUCTION: u16 = 4;
 

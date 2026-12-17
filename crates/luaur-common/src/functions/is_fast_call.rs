@@ -7,7 +7,8 @@ pub fn isFastCall(op: LuauOpcode) -> bool {
         | LuauOpcode::LOP_FASTCALL1
         | LuauOpcode::LOP_FASTCALL2
         | LuauOpcode::LOP_FASTCALL2K
-        | LuauOpcode::LOP_FASTCALL3 => true,
+        | LuauOpcode::LOP_FASTCALL3
+        | LuauOpcode::LOP_FASTPCALL => true,
 
         _ => false,
     }

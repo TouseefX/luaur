@@ -5065,6 +5065,45 @@ impl IrLoweringX64 {
                 IrCmd::CHECK_SAFE_ENV => {
                     self.check_safe_env((*get_op_mut(inst, 0)), index, next);
                 }
+                IrCmd::CHECK_YIELDABLE => {
+                    let mut tmp1 = ScopedRegX64 {
+                        owner: &mut self.regs,
+                        reg: RegisterX64::noreg,
+                    };
+                    let mut tmp2 = ScopedRegX64 {
+                        owner: &mut self.regs,
+                        reg: RegisterX64::noreg,
+                    };
+                    tmp1.alloc(SizeX64::dword);
+                    tmp2.alloc(SizeX64::dword);
+                    (*self.build).movzx(
+                        tmp1.reg,
+                        OperandX64::mem(
+                            SizeX64::word,
+                            RegisterX64::noreg,
+                            1,
+                            r_state(),
+                            core::mem::offset_of!(lua_State, nCcalls) as i32,
+                        ),
+                    );
+                    (*self.build).movzx(
+                        tmp2.reg,
+                        OperandX64::mem(
+                            SizeX64::word,
+                            RegisterX64::noreg,
+                            1,
+                            r_state(),
+                            core::mem::offset_of!(lua_State, baseCcalls) as i32,
+                        ),
+                    );
+                    (*self.build).cmp(OperandX64::reg(tmp1.reg), OperandX64::reg(tmp2.reg));
+                    self.jump_or_abort_on_undef_condition_x_64_ir_op_u32_ir_block(
+                        ConditionX64::Above,
+                        *get_op_mut(inst, 0),
+                        index,
+                        next,
+                    );
+                }
                 IrCmd::CHECK_ARRAY_SIZE => {
                     if (*get_op_mut(inst, (((1) as u32) as u32))).kind() == IrOpKind::Inst {
                         (*self.build).cmp(
@@ -6047,6 +6086,135 @@ impl IrLoweringX64 {
                         nparams,
                         nresults,
                     );
+                }
+                IrCmd::INVOKE_FASTPCALL => {
+                    let ra = vm_reg_op(*get_op_mut(inst, 0));
+                    let pfid = self.uint_op(*get_op_mut(inst, 1)) as i32;
+                    let nparams = self.int_op(*get_op_mut(inst, 2));
+                    let nresults = self.int_op(*get_op_mut(inst, 3));
+
+                    let mut call_wrap = IrCallWrapperX64::ir_call_wrapper_x_64_ir_call_wrapper_x_64(
+                        &mut self.regs,
+                        &mut *self.build,
+                        index,
+                    );
+                    call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
+                        SizeX64::qword,
+                        OperandX64::reg(r_state()),
+                        IrOp::default(),
+                    );
+                    call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
+                        SizeX64::dword,
+                        OperandX64::imm(pfid),
+                        IrOp::default(),
+                    );
+                    call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
+                        SizeX64::qword,
+                        luau_reg_address(ra),
+                        IrOp::default(),
+                    );
+                    if nparams == LUA_MULTRET {
+                        call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
+                            SizeX64::qword,
+                            OperandX64::mem(
+                                SizeX64::qword,
+                                RegisterX64::noreg,
+                                1,
+                                r_state(),
+                                core::mem::offset_of!(lua_State, top) as i32,
+                            ),
+                            IrOp::default(),
+                        );
+                    } else {
+                        call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
+                            SizeX64::qword,
+                            luau_reg_address(ra + 1 + nparams),
+                            IrOp::default(),
+                        );
+                    }
+                    call_wrap.add_argument_size_x_64_operand_x_64_ir_op(
+                        SizeX64::dword,
+                        OperandX64::imm(nresults),
+                        IrOp::default(),
+                    );
+                    call_wrap.call(&OperandX64::mem(
+                        SizeX64::qword,
+                        RegisterX64::noreg,
+                        1,
+                        r_native_context(),
+                        core::mem::offset_of!(NativeContext, fastPcallSetup) as i32,
+                    ));
+
+                    emit_update_base(&mut *self.build);
+
+                    let mut done = Label::default();
+                    (*self.build).test(
+                        OperandX64::reg(RegisterX64::rax),
+                        OperandX64::reg(RegisterX64::rax),
+                    );
+                    (*self.build).jcc(ConditionX64::Zero, &mut done);
+
+                    (*self.build).cmp(
+                        OperandX64::reg(RegisterX64::rax),
+                        OperandX64::imm(
+                            crate::macros::call_fallback_yield::CALL_FALLBACK_YIELD as i32,
+                        ),
+                    );
+                    (*self.build).jcc(ConditionX64::Equal, &mut (*self.helpers).exitNoContinueVm);
+
+                    (*self.build).mov(
+                        OperandX64::reg(RegisterX64::rcx),
+                        OperandX64::mem(
+                            SizeX64::qword,
+                            RegisterX64::noreg,
+                            1,
+                            RegisterX64::rax,
+                            (core::mem::offset_of!(Closure, inner)
+                                + core::mem::offset_of!(luaur_vm::records::closure::LClosure, p))
+                                as i32,
+                        ),
+                    );
+                    (*self.build).mov(
+                        OperandX64::reg(RegisterX64::rdx),
+                        OperandX64::mem(
+                            SizeX64::qword,
+                            RegisterX64::noreg,
+                            1,
+                            RegisterX64::rcx,
+                            core::mem::offset_of!(Proto, exectarget) as i32,
+                        ),
+                    );
+                    (*self.build).test(
+                        OperandX64::reg(RegisterX64::rdx),
+                        OperandX64::reg(RegisterX64::rdx),
+                    );
+                    (*self.build).jcc(ConditionX64::Zero, &mut (*self.helpers).exitContinueVm);
+
+                    (*self.build).mov(sClosure, OperandX64::reg(RegisterX64::rax));
+                    (*self.build).mov(
+                        OperandX64::reg(RegisterX64::rax),
+                        OperandX64::mem(
+                            SizeX64::qword,
+                            RegisterX64::noreg,
+                            1,
+                            RegisterX64::rcx,
+                            core::mem::offset_of!(Proto, code) as i32,
+                        ),
+                    );
+                    (*self.build).mov(sCode, OperandX64::reg(RegisterX64::rax));
+                    (*self.build).mov(
+                        OperandX64::reg(r_constants()),
+                        OperandX64::mem(
+                            SizeX64::qword,
+                            RegisterX64::noreg,
+                            1,
+                            RegisterX64::rcx,
+                            core::mem::offset_of!(Proto, k) as i32,
+                        ),
+                    );
+                    (*self.build).jmp_operand_x_64(OperandX64::reg(RegisterX64::rdx));
+
+                    (*self.build).set_label_label(&mut done);
                 }
                 IrCmd::RETURN => {
                     self.regs.assert_all_free();

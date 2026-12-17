@@ -6,7 +6,7 @@ pub fn on_enter(
     l: *mut crate::type_aliases::lua_state::lua_State,
     proto: *mut luaur_vm::records::proto::Proto,
 ) -> i32 {
-    type GateFn = unsafe extern "C" fn(
+    type GateFn = unsafe extern "C-unwind" fn(
         *mut crate::type_aliases::lua_state::lua_State,
         *mut luaur_vm::records::proto::Proto,
         usize,

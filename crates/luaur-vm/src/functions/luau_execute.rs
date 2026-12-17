@@ -46,6 +46,10 @@ use crate::functions::luai_numidiv::luai_numidiv;
 use crate::functions::luai_nummod::luai_nummod;
 use crate::functions::luai_veceq::luai_veceq;
 use crate::functions::luau_callhook::luau_callhook;
+use crate::functions::luau_pf::luauPF_table;
+use crate::functions::luau_pospcallsuccess::luau_pospcallsuccess;
+use crate::functions::luau_precall::luau_precall;
+use crate::functions::luau_pushhandlerci::luau_pushhandlerci;
 use crate::functions::luau_setupcci::luau_setupcci;
 use crate::functions::luau_skipstep::luau_skipstep;
 use crate::macros::bvalue::bvalue;
@@ -70,6 +74,7 @@ use crate::macros::lua_c_barrierfast::luaC_barrierfast;
 use crate::macros::lua_c_barriert::luaC_barriert;
 use crate::macros::lua_c_check_gc::luaC_checkGC;
 use crate::macros::lua_callinfo_native::LUA_CALLINFO_NATIVE;
+use crate::macros::lua_callinfo_pcall::LUA_CALLINFO_PCALL;
 use crate::macros::lua_callinfo_return::LUA_CALLINFO_RETURN;
 use crate::macros::lua_d_checkstack::luaD_checkstack;
 use crate::macros::lua_d_checkstackfornewci::luaD_checkstackfornewci;
@@ -81,6 +86,9 @@ use crate::macros::luau_f_table::luauF_table;
 use crate::macros::lvalue::lvalue;
 use crate::macros::nvalue::nvalue;
 use crate::macros::objectvalue::objectvalue;
+use crate::macros::pcrc::PCRC;
+use crate::macros::pcrlua::PCRLUA;
+use crate::macros::pcryield::PCRYIELD;
 use crate::macros::pvalue::pvalue;
 use crate::macros::setbvalue::setbvalue;
 use crate::macros::setclvalue::setclvalue;
@@ -1553,6 +1561,34 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
 
                     // we're done!
                     if ((*ci).flags as i32 & LUA_CALLINFO_RETURN) != 0 {
+                        // Fast in-place return for synthetic LOP_FASTPCALL handler frames:
+                        // completes the pcall without exiting and re-entering luau_execute.
+                        if cip > (*L).base_ci
+                            && ((*cip).flags as i32 & LUA_CALLINFO_PCALL) != 0
+                            && !SINGLE_STEP
+                        {
+                            luau_pospcallsuccess(L);
+                            let caller = (*L).ci;
+                            LUAU_ASSERT!(isLua!(caller));
+                            let nextcl = clvalue!((*caller).func);
+                            let nextproto = (*caller).p;
+
+                            if ((*caller).flags as i32 & LUA_CALLINFO_NATIVE) != 0 {
+                                if let Some(enter) = (*(*L).global).ecb.enter {
+                                    if enter(L, nextproto) == 1 {
+                                        continue 'reentry;
+                                    } else {
+                                        return;
+                                    }
+                                }
+                            }
+
+                            pc = (*caller).savedpc;
+                            cl = nextcl;
+                            base = (*L).base;
+                            k = (*nextproto).k;
+                            continue 'dispatch;
+                        }
                         return; // goto exit
                     }
 
@@ -4621,6 +4657,88 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                     }
 
                     continue 'dispatch;
+                }
+                LuauOpcode::LOP_FASTPCALL => {
+                    // lvmexecute.cpp:3722
+                    VM_INTERRUPT!(L, pc, base);
+                    let insn = *pc;
+                    pc = pc.add(1);
+
+                    let pfid = LUAU_INSN_A!(insn) as usize;
+                    let skip = LUAU_INSN_C!(insn) as usize;
+                    {
+                        let p = {
+                            let l = &(*cl).inner.l;
+                            l.p
+                        };
+                        LUAU_ASSERT!(
+                            ((pc.offset_from((*p).code) as usize + skip) as u32)
+                                < (*p).sizecode as u32
+                        );
+                    }
+
+                    let call: Instruction = *pc.add(skip);
+                    LUAU_ASSERT!(LUAU_INSN_OP!(call) == LuauOpcode::LOP_CALL as u32);
+
+                    let ra = VM_REG!(LUAU_INSN_A!(call), L, base) as *mut TValue;
+
+                    let mut nparams = LUAU_INSN_B!(call) as i32 - 1;
+                    let nresults = LUAU_INSN_C!(call) as i32 - 1;
+
+                    nparams = if nparams == LUA_MULTRET {
+                        (*L).top.offset_from(ra.add(1)) as i32
+                    } else {
+                        nparams
+                    };
+
+                    // fast protected calls are only supported in safe environments and in yieldable contexts
+                    if (*(*cl).env).safeenv == 0 || (*L).nCcalls > (*L).baseCcalls {
+                        continue 'dispatch;
+                    }
+
+                    let errfunc = luauPF_table[pfid](L, ra, nparams);
+                    if errfunc < 0 {
+                        continue 'dispatch;
+                    }
+
+                    (*(*L).ci).savedpc = pc.add(skip + 1); // return skips the fallback path
+                    (*L).top = ra.add(1 + nparams as usize);
+
+                    // note: creating a call frame can invalidate 'ra' and other StkId
+                    luau_pushhandlerci(L, ra, errfunc, nresults);
+
+                    // prepare target call, note that we request fewer results from the target as pcalls provide 'status'
+                    let callerfunc = (*(*L).ci).base.add(errfunc as usize);
+                    let calleeresults = if nresults > 0 { nresults - 1 } else { nresults };
+                    let pr = luau_precall(L, callerfunc, calleeresults);
+
+                    if pr == PCRLUA {
+                        // target Luau function must return so that C continuation can be processed
+                        (*(*L).ci).flags |= LUA_CALLINFO_RETURN as u32;
+
+                        let fcl = clvalue!((*(*L).ci).func);
+                        let p = (*(*L).ci).p;
+
+                        // reentry into the call (see LOP_CALL for how native calls are handled via 'codeentry')
+                        pc = if SINGLE_STEP {
+                            (*p).code
+                        } else {
+                            (*p).codeentry
+                        };
+                        cl = fcl;
+                        base = (*L).base;
+                        k = (*p).k;
+                        continue 'dispatch;
+                    } else if pr == PCRC {
+                        luau_pospcallsuccess(L);
+                        base = (*L).base;
+
+                        pc = pc.add(skip + 1); // skip instructions that compute function as well as CALL
+                        continue 'dispatch;
+                    }
+
+                    LUAU_ASSERT!(pr == PCRYIELD);
+                    return; // goto exit
                 }
 
                 #[allow(unreachable_patterns)]

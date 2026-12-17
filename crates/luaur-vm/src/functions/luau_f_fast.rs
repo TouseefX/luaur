@@ -45,7 +45,7 @@ unsafe fn needs_gc(L: *mut lua_State) -> bool {
 /// is what the C++ implementation does too: it frees the fast path from worrying
 /// about growing the stack.
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_byte(
+pub unsafe extern "C-unwind" fn luau_f_byte(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -85,7 +85,7 @@ pub unsafe fn luau_f_byte(
 
 /// `luauF_len` — `#s` / `string.len(s)` on a string.
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_len(
+pub unsafe extern "C-unwind" fn luau_f_len(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -103,7 +103,7 @@ pub unsafe fn luau_f_len(
 
 /// `luauF_sub` — `string.sub(s, i, j)`.
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_sub(
+pub unsafe extern "C-unwind" fn luau_f_sub(
     L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -163,7 +163,7 @@ extern "C" fn m_sqrt(x: f64) -> f64 {
 }
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_abs(
+pub unsafe extern "C-unwind" fn luau_f_abs(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -175,7 +175,7 @@ pub unsafe fn luau_f_abs(
 }
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_floor(
+pub unsafe extern "C-unwind" fn luau_f_floor(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -187,7 +187,7 @@ pub unsafe fn luau_f_floor(
 }
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_sqrt(
+pub unsafe extern "C-unwind" fn luau_f_sqrt(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -251,7 +251,7 @@ pub unsafe fn luau_f_minmax(
 }
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_max(
+pub unsafe extern "C-unwind" fn luau_f_max(
     L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -263,7 +263,7 @@ pub unsafe fn luau_f_max(
 }
 
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_min(
+pub unsafe extern "C-unwind" fn luau_f_min(
     L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -276,7 +276,7 @@ pub unsafe fn luau_f_min(
 
 /// `luauF_rawequal`.
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_rawequal(
+pub unsafe extern "C-unwind" fn luau_f_rawequal(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,
@@ -296,7 +296,7 @@ pub unsafe fn luau_f_rawequal(
 
 /// `luauF_rawlen` — `rawlen(t)` / `rawlen(s)`.
 #[allow(non_snake_case)]
-pub unsafe fn luau_f_rawlen(
+pub unsafe extern "C-unwind" fn luau_f_rawlen(
     _L: *mut lua_State,
     res: StkId,
     arg0: *mut TValue,

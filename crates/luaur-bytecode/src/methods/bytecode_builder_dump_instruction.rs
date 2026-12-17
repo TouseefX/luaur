@@ -749,6 +749,21 @@ impl BytecodeBuilder {
                 );
                 1
             }
+            LuauOpcode::LOP_FASTPCALL => {
+                formatAppend(
+                    result,
+                    format_args!(
+                        "FASTPCALL {} L{}\n",
+                        if LUAU_INSN_A(insn) == 0 {
+                            "pcall"
+                        } else {
+                            "xpcall"
+                        },
+                        target_label
+                    ),
+                );
+                1
+            }
             LuauOpcode::LOP_FASTCALL1 => {
                 formatAppend(
                     result,

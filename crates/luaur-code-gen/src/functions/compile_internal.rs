@@ -151,6 +151,9 @@ pub unsafe fn compile_internal(
     let mut native_protos: Vec<NativeProtoExecDataPtr> = Vec::with_capacity(protos.len());
     let mut total_ir_inst_count = 0u32;
 
+    let has_pcall = !(*(*l).global).builtinPcall.is_null();
+    let has_xpcall = !(*(*l).global).builtinXpcall.is_null();
+
     for proto in &protos {
         let mut proto_result = CodeGenCompilationResult::Success;
 
@@ -163,6 +166,8 @@ pub unsafe fn compile_internal(
                     *proto,
                     &mut total_ir_inst_count,
                     options,
+                    has_pcall,
+                    has_xpcall,
                     &mut proto_result,
                 )
             }
@@ -175,6 +180,8 @@ pub unsafe fn compile_internal(
                     *proto,
                     &mut total_ir_inst_count,
                     options,
+                    has_pcall,
+                    has_xpcall,
                     &mut proto_result,
                 )
             }

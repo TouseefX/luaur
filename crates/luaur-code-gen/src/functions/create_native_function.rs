@@ -22,9 +22,13 @@ pub unsafe fn create_native_function_x_64(
     proto: *mut Proto,
     total_ir_inst_count: &mut u32,
     options: &CompilationOptions,
+    has_pcall: bool,
+    has_xpcall: bool,
     result: &mut CodeGenCompilationResult,
 ) -> Option<NativeProtoExecDataPtr> {
     let mut ir = IrBuilder::ir_builder_ir_builder(&options.hooks);
+    ir.function.has_pcall = has_pcall;
+    ir.function.has_xpcall = has_xpcall;
     ir.build_function_ir(proto);
 
     let inst_count = ir.function.instructions.len() as u32;
@@ -75,9 +79,13 @@ pub unsafe fn create_native_function_a_64(
     proto: *mut Proto,
     total_ir_inst_count: &mut u32,
     options: &CompilationOptions,
+    has_pcall: bool,
+    has_xpcall: bool,
     result: &mut CodeGenCompilationResult,
 ) -> Option<NativeProtoExecDataPtr> {
     let mut ir = IrBuilder::ir_builder_ir_builder(&options.hooks);
+    ir.function.has_pcall = has_pcall;
+    ir.function.has_xpcall = has_xpcall;
     ir.build_function_ir(proto);
 
     let inst_count = ir.function.instructions.len() as u32;

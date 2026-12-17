@@ -2313,7 +2313,7 @@ pub fn const_prop_in_inst(
             let nresults = function.int_op(op_g(inst.clone()));
             handle_builtin_effects(state, bfid, first_return_reg, nresults);
         }
-        IrCmd::CALL => {
+        IrCmd::CALL | IrCmd::INVOKE_FASTPCALL => {
             let first_reg = crate::functions::vm_reg_op::vm_reg_op(op_a(inst));
             state.invalidate_registers_from(first_reg);
             state.invalidate_user_call();

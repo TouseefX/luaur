@@ -144,6 +144,8 @@ pub fn get_cmd_value_kind(cmd: IrCmd) -> IrValueKind {
         | IrCmd::CHECK_READONLY
         | IrCmd::CHECK_NO_METATABLE
         | IrCmd::CHECK_SAFE_ENV
+        | IrCmd::CHECK_YIELDABLE
+        | IrCmd::INVOKE_FASTPCALL
         | IrCmd::CHECK_ARRAY_SIZE
         | IrCmd::CHECK_SLOT_MATCH
         | IrCmd::CHECK_NODE_NO_NEXT

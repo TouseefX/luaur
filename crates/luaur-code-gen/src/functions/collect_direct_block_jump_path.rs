@@ -10,6 +10,17 @@ use crate::records::ir_block::IrBlock;
 use crate::records::ir_function::IrFunction;
 use alloc::vec::Vec;
 
+fn can_clone_block(function: &IrFunction, block: &IrBlock) -> bool {
+    for index in block.start..=block.finish {
+        let cmd = function.instructions[index as usize].cmd;
+        // Fast pcalls cannot return to a linearized clone block upon completion
+        if cmd == IrCmd::INVOKE_FASTPCALL {
+            return false;
+        }
+    }
+    true
+}
+
 pub fn collect_direct_block_jump_path(
     function: &mut IrFunction,
     visited: &mut Vec<u8>,
@@ -33,6 +44,7 @@ pub fn collect_direct_block_jump_path(
 
             if visited[target_idx as usize] == 0
                 && unsafe { (*target_block).kind } == IrBlockKind::Internal
+                && can_clone_block(function, unsafe { &*target_block })
             {
                 let (live_ins, live_outs) =
                     get_live_in_out_value_count(function, unsafe { &mut *target_block }, true);
@@ -46,7 +58,9 @@ pub fn collect_direct_block_jump_path(
                     loop {
                         let next_in_chain =
                             try_get_next_block_in_chain(function, unsafe { &mut *next_block });
-                        if !next_in_chain.is_null() {
+                        if !next_in_chain.is_null()
+                            && can_clone_block(function, unsafe { &*next_in_chain })
+                        {
                             let next_in_chain_idx =
                                 function.get_block_index(unsafe { &*next_in_chain });
                             visited[next_in_chain_idx as usize] = 1;

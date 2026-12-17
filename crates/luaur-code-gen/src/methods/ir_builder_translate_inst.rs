@@ -384,6 +384,19 @@ impl IrBuilder {
                     self.inst_ir_cmd_ir_op(IrCmd::JUMP, exit);
                 }
                 LuauOpcode::LOP_CMPPROTO => translate_inst_cmp_proto(self, pc, i),
+                LuauOpcode::LOP_FASTPCALL => {
+                    if let Some(fallback) =
+                        crate::functions::translate_inst_fast_pcall::translate_inst_fast_pcall(
+                            self, pc, i,
+                        )
+                    {
+                        self.handle_fastcall_fallback(fallback, pc, i);
+                    } else {
+                        let next = self.block_at_inst((i + get_op_length(op)) as u32);
+                        self.inst_ir_cmd_ir_op(IrCmd::JUMP, next);
+                        self.begin_block(next);
+                    }
+                }
                 _ => CODEGEN_ASSERT!(false),
             }
         }

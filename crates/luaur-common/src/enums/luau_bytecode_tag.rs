@@ -14,10 +14,9 @@ impl LuauBytecodeTag {
     /// Bytecode version; runtime supports [MIN, MAX], compiler emits TARGET by default but may emit a higher version when flags are enabled
     pub const LBC_VERSION_MIN: Self = Self(3);
     pub const LBC_VERSION_MAX: Self = Self(14);
-    /// 13 is the version a default build emits; 14 is selected when
-    /// `LuauCompileFastpcall` is on (which the upstream CLI's
-    /// `setLuauFlagsDefault()` does for every non-analysis `Luau*` flag).
-    pub const LBC_VERSION_TARGET: Self = Self(13);
+    /// Upstream Luau release/750 promoted version 14 (with `LOP_FASTPCALL`)
+    /// to `LBC_VERSION_TARGET`.
+    pub const LBC_VERSION_TARGET: Self = Self(14);
     /// Class bytecode sits outside the monotonic [MIN, MAX] range: it is an
     /// out-of-band experimental version guarded by `DebugLuauUserDefinedClasses`.
     pub const LBC_VERSION_CLASSES: Self = Self(100);

@@ -3,7 +3,7 @@
 **Enhanced fork of [luaur](https://github.com/pjankiewicz/luaur)** — pure-Rust port of Luau.
 
 > Original: [pjankiewicz/luaur](https://github.com/pjankiewicz/luaur) (targets ~Luau 0.724 / commit `8f33df9`)  
-> This fork targets **Luau 0.746** and adds Android support + bug fixes.
+> This fork targets **Luau 0.750** and adds Android support + bug fixes.
 
 ### What’s different
 

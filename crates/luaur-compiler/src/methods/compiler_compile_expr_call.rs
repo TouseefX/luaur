@@ -214,7 +214,8 @@ impl Compiler {
                 && !expr_ref.self_
                 && bfid < 0
             {
-                let g = luaur_ast::rtti::ast_node_as::<AstExprGlobal>(expr_ref.func as *mut AstNode);
+                let g =
+                    luaur_ast::rtti::ast_node_as::<AstExprGlobal>(expr_ref.func as *mut AstNode);
                 if !g.is_null() && self.can_import(g) {
                     if (*g).name.operator_eq_c_char(c"pcall".as_ptr()) && expr_ref.args.size >= 1 {
                         fast_pcall_id = 0;

@@ -76,9 +76,6 @@ use crate::macros::lua_c_check_gc::luaC_checkGC;
 use crate::macros::lua_callinfo_native::LUA_CALLINFO_NATIVE;
 use crate::macros::lua_callinfo_pcall::LUA_CALLINFO_PCALL;
 use crate::macros::lua_callinfo_return::LUA_CALLINFO_RETURN;
-use crate::macros::pcrc::PCRC;
-use crate::macros::pcrlua::PCRLUA;
-use crate::macros::pcryield::PCRYIELD;
 use crate::macros::lua_d_checkstack::luaD_checkstack;
 use crate::macros::lua_d_checkstackfornewci::luaD_checkstackfornewci;
 use crate::macros::lua_multret::LUA_MULTRET;
@@ -89,6 +86,9 @@ use crate::macros::luau_f_table::luauF_table;
 use crate::macros::lvalue::lvalue;
 use crate::macros::nvalue::nvalue;
 use crate::macros::objectvalue::objectvalue;
+use crate::macros::pcrc::PCRC;
+use crate::macros::pcrlua::PCRLUA;
+use crate::macros::pcryield::PCRYIELD;
 use crate::macros::pvalue::pvalue;
 use crate::macros::setbvalue::setbvalue;
 use crate::macros::setclvalue::setclvalue;
@@ -4720,7 +4720,11 @@ unsafe fn luau_execute_impl<const SINGLE_STEP: bool>(L: *mut lua_State) {
                         let p = (*(*L).ci).p;
 
                         // reentry into the call (see LOP_CALL for how native calls are handled via 'codeentry')
-                        pc = if SINGLE_STEP { (*p).code } else { (*p).codeentry };
+                        pc = if SINGLE_STEP {
+                            (*p).code
+                        } else {
+                            (*p).codeentry
+                        };
                         cl = fcl;
                         base = (*L).base;
                         k = (*p).k;

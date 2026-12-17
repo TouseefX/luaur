@@ -378,8 +378,7 @@ pub fn init_functions(context: &mut NativeContext) {
         context.getImport = Some(getImport);
 
         context.callFallback = Some(callFallback);
-        context.fastPcallSetup =
-            Some(crate::functions::fast_pcall_setup::fast_pcall_setup);
+        context.fastPcallSetup = Some(crate::functions::fast_pcall_setup::fast_pcall_setup);
 
         context.executeGETGLOBAL = Some(executeGETGLOBAL);
         context.executeSETGLOBAL = Some(executeSETGLOBAL);

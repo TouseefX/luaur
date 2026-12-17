@@ -6160,8 +6160,7 @@ impl IrLoweringX64 {
                             crate::macros::call_fallback_yield::CALL_FALLBACK_YIELD as i32,
                         ),
                     );
-                    (*self.build)
-                        .jcc(ConditionX64::Equal, &mut (*self.helpers).exitNoContinueVm);
+                    (*self.build).jcc(ConditionX64::Equal, &mut (*self.helpers).exitNoContinueVm);
 
                     (*self.build).mov(
                         OperandX64::reg(RegisterX64::rcx),
@@ -6171,10 +6170,8 @@ impl IrLoweringX64 {
                             1,
                             RegisterX64::rax,
                             (core::mem::offset_of!(Closure, inner)
-                                + core::mem::offset_of!(
-                                    luaur_vm::records::closure::LClosure,
-                                    p
-                                )) as i32,
+                                + core::mem::offset_of!(luaur_vm::records::closure::LClosure, p))
+                                as i32,
                         ),
                     );
                     (*self.build).mov(

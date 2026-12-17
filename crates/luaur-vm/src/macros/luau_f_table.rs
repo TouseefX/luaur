@@ -1,7 +1,7 @@
 //! C++ `extern const luau_FastFunction luauF_table[256]` (lbuiltins.h:9).
-use luaur_common::enums::luau_builtin_function::LuauBuiltinFunction as LBF;
 use crate::functions::luau_f_missing::luau_f_missing;
 use crate::type_aliases::luau_fast_function::luau_FastFunction;
+use luaur_common::enums::luau_builtin_function::LuauBuiltinFunction as LBF;
 
 #[allow(non_upper_case_globals)]
 #[export_name = "luaur_luauF_table"]
@@ -130,7 +130,6 @@ pub static luauF_table: [luau_FastFunction; 256] = {
     t[LBF::LBF_VECTOR_MAX as usize] = Some(f::luau_f_vectormax::luau_f_vectormax);
     t[LBF::LBF_VECTOR_LERP as usize] = Some(f::luau_f_vectorlerp::luau_f_vectorlerp);
 
-
     t[LBF::LBF_BUFFER_READI8 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<i8>);
     t[LBF::LBF_BUFFER_READU8 as usize] = Some(f::luau_f_readinteger::luauF_readinteger::<u8>);
     t[LBF::LBF_BUFFER_WRITEU8 as usize] = Some(f::luau_f_writeinteger::luauF_writeinteger::<u8>);
@@ -144,8 +143,7 @@ pub static luauF_table: [luau_FastFunction; 256] = {
     t[LBF::LBF_BUFFER_WRITEF32 as usize] = Some(f::luau_f_writefp::luau_f_writefp::<f32>);
     t[LBF::LBF_BUFFER_READF64 as usize] = Some(f::luau_f_readfp::luau_f_readfp::<f64>);
     t[LBF::LBF_BUFFER_WRITEF64 as usize] = Some(f::luau_f_writefp::luau_f_writefp::<f64>);
-    t[LBF::LBF_BUFFER_READINTEGER as usize] =
-        Some(f::luau_f_bufferreadlong::luauF_bufferreadlong);
+    t[LBF::LBF_BUFFER_READINTEGER as usize] = Some(f::luau_f_bufferreadlong::luauF_bufferreadlong);
     t[LBF::LBF_BUFFER_WRITEINTEGER as usize] =
         Some(f::luau_f_bufferwritelong::luau_f_bufferwritelong);
     t

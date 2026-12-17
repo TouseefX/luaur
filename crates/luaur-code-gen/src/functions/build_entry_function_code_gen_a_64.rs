@@ -212,11 +212,7 @@ pub fn build_entry_function_assembly_builder_a_64_unwind_builder(
         K_STACK_SIZE as u32,
         &[X29, X30, X19, X20, X21, X22, X23, X24, X25],
     );
-    unwind_finish_function(
-        unwind,
-        build.get_label_offset(&locations.start),
-        0xffffffff,
-    );
+    unwind_finish_function(unwind, build.get_label_offset(&locations.start), 0xffffffff);
 
     locations
 }

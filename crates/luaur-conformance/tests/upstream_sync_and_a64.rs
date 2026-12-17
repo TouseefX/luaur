@@ -110,7 +110,10 @@ return driver(4)
         &ParseOptions::default(),
     );
     let blob = bcb.get_bytecode().as_bytes().to_vec();
-    assert_eq!(blob[0], 14, "expected v14 bytecode with LuauCompileFastpcall");
+    assert_eq!(
+        blob[0], 14,
+        "expected v14 bytecode with LuauCompileFastpcall"
+    );
 
     unsafe {
         let l = lua_l_newstate();
